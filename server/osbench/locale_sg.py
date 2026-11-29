@@ -263,8 +263,11 @@ WORDS = [
     (r"\b(?:BSNL|Vodafone Idea|Vi)\b", "StarHub"), (r"\b(?:Paytm|PhonePe)\b", "PayLah!"), (r"\bGPay\b", "PayNow"),
     (r"\bSwiggy\b", "GrabFood"), (r"\bZomato\b", "foodpanda"), (r"\bFlipkart\b", "Lazada"), (r"\bMyntra\b", "Zalora"),
     (r"\bBigBasket\b", "RedMart"), (r"\bIRCTC\b", "SimplyGo"), (r"\bOla\b", "Grab"), (r"\bLIC\b", "Great Eastern"),
-    (r"\bDTH\b", "Cable TV"), (r"\bFASTag\b", "ERP"),
+    (r"\bDTH\b", "Cable TV"), (r"\bFASTag\b", "ERP"), (r"\bBharat Griha Raksha\b", "HomeShield"),
 ]
+
+
+_LOCALITY = re.compile(r"\b(?:[A-Z][A-Za-z]+ ){1,3}(?:Nagar|Puram|Layout|Vihar|Colony)\b")
 
 
 def text(s: str | None, places: dict[str, str]) -> str | None:
@@ -274,10 +277,15 @@ def text(s: str | None, places: dict[str, str]) -> str | None:
     out = _RUPEE.sub(_rupees_to_sgd, s)
     for pat, rep in WORDS:
         out = re.sub(pat, rep, out)
+    # The source data uses the invented locality "Vanita Mitra Nagar" where a real name would say India
+    # ("Deloitte Vanita Mitra Nagar"); other "<name> Nagar" and "<name> Layout" localities become towns.
+    out = re.sub(r"\bVanita Mitra Nagar\b", "Singapore", out)
+    out = _LOCALITY.sub(lambda m: TOWNS[h("locality", m.group(0)) % len(TOWNS)][0], out)
+    out = re.sub(r"\bRs\.?(?=\s|$)", "S$", out)
     for old, new in places.items():
         out = re.sub(rf"\b{re.escape(old)}\b", new, out)
     out = re.sub(r"\bGovernment of Singapore\b|\bGovernment of [A-Z][a-z]+(?: [A-Z][a-z]+)?\b", "Singapore Public Service", out)
-    return out
+    return re.sub(r"\bSMRT,? \(?Singapore Public Service\)?", "SMRT", out)
 
 
 PROFESSIONS = {"Railway Employee": "MRT Operations Staff", "Agri Trader": "Food Importer", "Dairy Owner": "Hawker Stall Owner",

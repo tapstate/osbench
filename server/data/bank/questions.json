@@ -33,7 +33,7 @@
    "text": "What is the total outstanding amount across all home loans? Give the amount in Singapore dollars to two decimals.",
    "answer": [
     "money",
-    462482291.67,
+    46248229.17,
     1.0
    ],
    "why": "Everything is in one system, so neither agent has keys to match. Expect a tie.",
@@ -53,7 +53,7 @@
     "core_banking",
     "cards"
    ],
-   "text": "Customer Madhavi Nareshbhai Patel (the only customer with that name) has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
+   "text": "Customer Tan Jia Hui (the only customer with that name) has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
    "answer": [
     "all",
     [
@@ -110,7 +110,7 @@
    "text": "What is the total available balance across all savings accounts held by customers in the HNI segment? Give the amount in Singapore dollars to two decimals.",
    "answer": [
     "money",
-    421214400.0,
+    31591080.0,
     1.0
    ],
    "why": "The direct agent must pull rows for every matching customer from several systems and join them itself.",
@@ -130,7 +130,7 @@
     "core_banking",
     "payments"
    ],
-   "text": "For customer Priya Ramesh Chaudhary (the only customer with that name), list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates.",
+   "text": "For customer Valerie Yap Mei Xuan (the only customer with that name), list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates.",
    "answer": [
     "all",
     [
@@ -143,7 +143,7 @@
      ],
      [
       "money",
-      5399,
+      405,
       0.5
      ]
     ]
@@ -191,18 +191,18 @@
     "lending",
     "crm"
    ],
-   "text": "For customer Rajan Kiritbhai Patel (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in Singapore dollars to two decimals.",
+   "text": "For customer Kelvin Tay Wei Ming (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in Singapore dollars to two decimals.",
    "answer": [
     "all",
     [
      [
       "money",
-      575000.0,
+      43125.0,
       1.0
      ],
      [
       "money",
-      193750.0,
+      19375.0,
       1.0
      ],
      [
@@ -302,7 +302,7 @@
     "payments",
     "insurance"
    ],
-   "text": "For customer Ankita Rajesh Patel (the only customer with that name), how many of each of the following do they hold: accounts, cards, deposits, loans, insurance policies, and mandates? Answer in the form 'accounts: N, cards: N, deposits: N, loans: N, insurance policies: N, mandates: N'.",
+   "text": "For customer Foo Jia Hui (the only customer with that name), how many of each of the following do they hold: accounts, cards, deposits, loans, insurance policies, and mandates? Answer in the form 'accounts: N, cards: N, deposits: N, loans: N, insurance policies: N, mandates: N'.",
    "answer": [
     "labeled",
     [
@@ -375,7 +375,7 @@
       "HNI",
       [
        "money",
-       279643333.35,
+       27964333.35,
        1.0
       ]
      ],
@@ -383,7 +383,7 @@
       "AFFLUENT",
       [
        "money",
-       179140416.68,
+       17914041.68,
        1.0
       ]
      ],
@@ -391,7 +391,7 @@
       "MASS",
       [
        "money",
-       65770833.34,
+       6577083.34,
        1.0
       ]
      ]
