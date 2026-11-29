@@ -1,0 +1,103 @@
+# Models offered in the demo's model picker, all called through AWS Bedrock's Converse API.
+#
+# public: shown to visitors. Claude and OpenAI models are left out of the public picker on cost;
+#   Claude Opus stays here, unlisted, because every recorded median so far was made with it.
+# tool_use: what we expect of the model as a data agent. "good" = reliable multi-step tool calling;
+#   "weak" = supports tool calls but often stalls, loops or skips return_answer on multi-step work;
+#   "none" = Converse does not offer tool use for it, so it cannot run these agents.
+#   Every entry must be confirmed with scripts/check_models.py (lists the account's models and runs
+#   a one-tool probe) before it is turned on; ids differ by region, and many need a cross-region inference
+#   profile prefix ("apac.", "global.", "us.", "eu.").
+# Region: the ids below are the ones that work in ap-southeast-1 (checked 2026-11-29). Models with no
+#   on-demand id or inference profile in that region are kept, public: false, with a note saying so.
+default: apac.amazon.nova-pro-v1:0
+models:
+  - id: apac.amazon.nova-pro-v1:0
+    label: Amazon Nova Pro
+    provider: Amazon
+    public: true
+    tool_use: good
+  - id: apac.amazon.nova-lite-v1:0
+    label: Amazon Nova Lite
+    provider: Amazon
+    public: true
+    tool_use: weak
+    note: Cheapest usable option; expect more unsubmitted answers on many-customer questions.
+  - id: apac.amazon.nova-micro-v1:0
+    label: Amazon Nova Micro
+    provider: Amazon
+    public: false
+    tool_use: weak
+    note: Text only and small; too weak for multi-system questions.
+  - id: global.amazon.nova-2-lite-v1:0
+    label: Amazon Nova 2 Lite
+    provider: Amazon
+    public: false
+    tool_use: good
+    note: Offered in ap-southeast-1 through the global profile; not yet reviewed for the public picker.
+  - id: global.moonshotai.kimi-k3
+    label: Kimi K3
+    provider: Moonshot AI
+    public: false
+    tool_use: good
+    note: Works in ap-southeast-1 through the global profile; rejects any temperature, so it runs at its default. Not yet reviewed for the public picker.
+  - id: global.zai.glm-5.3
+    label: GLM 5.3
+    provider: Z.ai
+    public: false
+    tool_use: good
+    note: Listed in ap-southeast-1 (global profile), but Bedrock answers "not available for this account" (checked 2026-11-29).
+  - id: meta.llama4-maverick-17b-instruct-v1:0
+    label: Llama 4 Maverick
+    provider: Meta
+    public: false
+    tool_use: good
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: meta.llama3-3-70b-instruct-v1:0
+    label: Llama 3.3 70B
+    provider: Meta
+    public: false
+    tool_use: weak
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: mistral.mistral-large-2407-v1:0
+    label: Mistral Large
+    provider: Mistral AI
+    public: false
+    tool_use: good
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: deepseek.v3-v1:0
+    label: DeepSeek V3.1
+    provider: DeepSeek
+    public: false
+    tool_use: good
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: deepseek.r1-v1:0
+    label: DeepSeek R1
+    provider: DeepSeek
+    public: false
+    tool_use: none
+    note: Reasoning model without Converse tool use. Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: qwen.qwen3-235b-a22b-2507-v1:0
+    label: Qwen3 235B
+    provider: Qwen
+    public: false
+    tool_use: good
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: qwen.qwen3-coder-480b-a35b-v1:0
+    label: Qwen3 Coder 480B
+    provider: Qwen
+    public: false
+    tool_use: good
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: cohere.command-r-plus-v1:0
+    label: Cohere Command R+
+    provider: Cohere
+    public: false
+    tool_use: weak
+    note: Not offered in ap-southeast-1 (no foundation model or inference profile there, checked 2026-11-29).
+  - id: global.anthropic.claude-opus-5-5
+    label: Claude Opus 5.5
+    provider: Anthropic
+    public: false
+    tool_use: good
+    note: Reference model of the recorded runs; for recording and checks, not the public picker. In ap-southeast-1 the global profile is listed, but Bedrock refuses Anthropic models from this account's location ("unsupported countries, regions, or territories", checked 2026-11-29).

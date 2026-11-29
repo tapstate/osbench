@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSBench methods</title>
+<style>
+:root{--bg:#f7f7f5;--panel:#fff;--ink:#1d1d1b;--quiet:#6b6b66;--line:#e3e2dc;--note:#fbf3e2}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--panel:#1f1f1d;--ink:#ecebe6;--quiet:#a3a29b;--line:#34332f;--note:#2e2818}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:700;font-size:17px}
+.nav{display:flex;gap:14px;font-size:13px}.nav a{color:var(--quiet);text-decoration:none}.nav a.on,.nav a:hover{color:var(--ink)}
+main{max-width:820px;margin:0 auto;padding:32px 24px 56px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:18px;margin:30px 0 8px}
+p{margin:0 0 10px}.quiet{color:var(--quiet)}
+table{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:12.5px;color:var(--quiet)}
+.note{background:var(--note);border-radius:10px;padding:12px 14px;font-size:14px}
+a{color:inherit}
+@media (max-width:640px){main,header{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><a href="index.html" style="text-decoration:none">OSBench</a></div><nav class="nav"><a href="index.html">Home</a><a href="demo.html">Demo</a><a href="methods.html" class="on">Methods</a></nav></header>
+<main>
+  <h1>Methods</h1>
+  <p class="quiet">How the demo runs, how answers are scored, and where the data comes from.</p>
+
+  <div class="note"><b>What consolidation doesn't do.</b> On questions that touch one system, both agents use about the same tokens. On questions about one customer across several systems, the gap is only 1.5–2.3x. The large gaps (up to 6.4x) come from questions about many customers at once. In an earlier test where each source system had a clean lookup API, direct access was close to consolidated. The demo shows ties as ties.</div>
+
+  <h2>The two setups</h2>
+  <table>
+    <tr><th></th><th>Direct sources</th><th>Tapstate</th></tr>
+    <tr><td>Data</td><td>Six databases (Postgres, SQLite, DuckDB, MongoDB), each writing customer and account keys in its own format</td><td>One MongoDB collection with one document per customer (944), built and kept current from the same six sources by change data capture</td></tr>
+    <tr><td>Description given to the agent</td><td>Each source's tables, no join hints</td><td>The collection's fields and guarantees, no per-question hints</td></tr>
+    <tr><td>Same in both</td><td colspan="2">Model (the model you pick, on AWS Bedrock), system prompt, tools (query a database, list tables, run Python, submit an answer), and limits of 20 turns or 120 seconds</td></tr>
+  </table>
+
+  <h2>Scoring</h2>
+  <table>
+    <tr><th>Measure</th><th>Definition</th></tr>
+    <tr><td>Correct</td><td>The submitted answer matches the expected answer, computed from the sources at the moment the run starts. If the data changes during the run, the value at the start and at the end are both accepted. No submitted answer counts as wrong.</td></tr>
+    <tr><td>Tokens</td><td>Input, cache read, cache write and output tokens over the whole run, as Bedrock reports them</td></tr>
+    <tr><td>Latency</td><td>Seconds from start to submitted answer</td></tr>
+    <tr><td>Winner</td><td>A correct answer beats a wrong one. If both are correct, fewer tokens wins when the ratio is 1.2x or more; otherwise it is a tie. If both are wrong, there is no winner.</td></tr>
+  </table>
+  <p class="quiet">One live run can vary. Each verdict also shows the median ratio from five recorded runs of the same question.</p>
+
+  <h2>Live data</h2>
+  <p>A generator writes business events into the six source systems all day: transactions, card freezes, mandate changes, loan payments, service requests. It follows each system's rules, so the systems stay consistent. Tapstate picks up changes by change data capture; the header shows its lag behind the sources (measured at a median of 0.54 s). The sources reset to the published starting data every night.</p>
+
+  <h2>Data and provenance</h2>
+  <p>The bank data is synthetic, from NPCI's tau-indian-banking dataset, split into six systems. The questions and expected answers come from the <a href="https://github.com/tapstate/agent-state-bench">agent-state-bench</a> project, which uses the agent harness of <a href="https://github.com/ucbepic/DataAgentBench">DAB, the Data Agent Benchmark</a> from UC Berkeley's EPIC Data Lab and Hasura PromptQL.</p>
+
+  <h2>Live runs and recordings</h2>
+  <p>Live runs share a daily budget. When it is used up, the demo plays recorded runs, labelled as recorded. Every live run is stored, so the recordings stay current.</p>
+
+  <h2>Who built this</h2>
+  <p>OSBench is built by the Tapstate team, who also make the consolidated setup shown here. The code is open source under Apache 2.0 at <a href="https://github.com/tapstate/osbench">github.com/tapstate/osbench</a>, and anyone can rerun the comparison.</p>
+</main>
+</body>
+</html>
