@@ -404,7 +404,7 @@ const TOUR: TourStep[] = [
   { target: "t-picker", title: "Pick a question", text: "Choose one of the prepared questions. Each one has a known answer, so both agents can be checked. The note under the list says why it is easy or hard." },
   { target: "t-direct", title: "Two agents, same model", text: "Both chat windows run the same model, prompt and tools; only the data they reach differs. By default the left one reads the six source systems and the right one reads Tapstate's operational state layer. Under Agents to compare you can swap in a nightly warehouse instead." },
   { target: "t-tokens", title: "Why tokens climb", text: "Every row an agent reads lands in its context and is re-read on every later turn. The panel lists each turn, query and result, so you can see where the tokens go." },
-  { target: "t-side", title: "Model and mode", text: "Pick the model both agents use, and whether to run them live or play a recorded run." },
+  { target: "t-side", title: "Settings", text: "The gear opens the run settings: the model both agents use, which agents to compare, and whether to run live or play a recorded run." },
   { target: "t-fresh", title: "Live data", text: "The sources change all day. This shows how far Tapstate is behind them, so you can see its answers are current." },
   { target: "t-send", title: "Then the verdict", text: "Send it. When both finish, a correct answer beats a wrong one; if both are right, the one using 1.2x fewer tokens or better wins, otherwise it's a tie." },
 ];
@@ -423,6 +423,16 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
   const [sel, setSel] = useState<string>("");
   const [mode, setMode] = useState<"live" | "replay">("live");
+  const [showSet, setShowSet] = useState(false);
+  const setRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!showSet) return;
+    const away = (e: MouseEvent) => { if (setRef.current && !setRef.current.contains(e.target as Node)) setShowSet(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setShowSet(false); };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [showSet]);
   const [modeTouched, setModeTouched] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
   const [pair, setPair] = useState<Pair>(DEFAULT_PAIR);
@@ -512,81 +522,75 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const canSend = !!q && !running && (mode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token));
 
   return (
-    <main className="demo">
-      <aside className="side" id="t-side" aria-label="Run settings">
-        <div className="sidebox">
-          <label className="slabel" htmlFor="model">Model (both agents)</label>
-          <select id="model" className="modelpick" value={model} onChange={(e) => setModel(e.target.value)} disabled={running}>
-            {["good", "weak"].map((k) => {
-              const ms = models.filter((m) => m.tool_use === k);
-              if (!ms.length) return null;
-              return (
-                <optgroup key={k} label={k === "good" ? "Good at tool use" : "Weaker at tool use (may not finish)"}>
-                  {ms.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                </optgroup>
-              );
-            })}
-          </select>
-          {modelNote && <div className="snote">{modelNote}</div>}
-        </div>
-        <div className="sidebox">
-          <label className="slabel" htmlFor="pair">Agents to compare</label>
-          <select id="pair" className="modelpick" value={pairKey(pair)} disabled={running}
-            onChange={(e) => { setPair(PAIRS.find((p) => pairKey(p.pair) === e.target.value)!.pair); setPairTouched(true); }}>
-            {PAIRS.map((p) => <option key={pairKey(p.pair)} value={pairKey(p.pair)}>{p.label}</option>)}
-          </select>
-          <div className="snote">{PAIRS.find((p) => pairKey(p.pair) === pairKey(pair))?.note}</div>
-        </div>
-        <div className="sidebox">
-          <div className="slabel">Run mode</div>
-          <div className="moderow" role="radiogroup" aria-label="Run mode">
-            <label className={liveOk ? "" : "dis"} title={liveOk ? "Run both agents now" : REASON[status?.reason ?? ""] ?? ""}>
-              <input type="radio" name="mode" checked={mode === "live"} disabled={!liveOk}
-                onChange={() => { setMode("live"); setModeTouched(true); }} />
-              Live
-            </label>
-            <label title="Play a recorded run of this question">
-              <input type="radio" name="mode" checked={mode === "replay"}
-                onChange={() => { setMode("replay"); setModeTouched(true); }} />
-              Instant replay
-            </label>
-          </div>
-          {mode === "live" && status && !liveOk && <div className="snote">{REASON[status.reason ?? ""] ?? "Live runs are not available."} Replays still work.</div>}
-          {mode === "replay" && replayFor && <div className="snote">Plays a run recorded on {replayFor.recorded_at.slice(0, 10)} with {replayFor.model_label}.</div>}
-          {mode === "replay" && q && !replayFor && <div className="snote">No recording of this question yet.</div>}
-        </div>
-        {status && (
-          <div className="sidebox">
-            <div className="slabel">Today</div>
-            <div className="snote">
-              ${status.budget.left_usd.toFixed(2)} of ${status.budget.daily_usd.toFixed(0)} live budget left<br />
-              {status.visitor.runs_left} of {status.visitor.per_day} live runs left for you
-            </div>
-          </div>
-        )}
-        <div className="sidebox sidenote">
-          <div className="snote">
-            Same model ({run?.modelLabel ?? modelLabel} {backendText(run?.backend ?? status?.backend)}), same prompt and tools. Only the data differs.
-          </div>
-          {!status?.freshness?.live && (
-            <div className="snote">
-              The sources are not changing right now, so every agent reads the same data, and the nightly warehouse matches the
-              others.
-            </div>
-          )}
-          {status?.freshness?.live && (
-            <div className="snote">
-              All agents read the same live data. The sources change all day; the warehouse was last loaded
-              {status.freshness.warehouse_loaded_at ? ` at ${siteTime(status.freshness.warehouse_loaded_at)}` : " at 00:00"}.
-              Expected answers are computed from the sources while the run happens.
-            </div>
-          )}
-        </div>
-      </aside>
+    <main className="demo nosidebar">
 
       <div className="mainpane">
         <section className="askbar" id="t-picker">
-          <h1 className="hello">Ask the bank's agents a question</h1>
+          <div className="askhead">
+            <h1 className="hello">Ask the bank's agents a question</h1>
+            <div className="setwrap" ref={setRef}>
+              <button type="button" className="setbtn" id="t-side" aria-haspopup="dialog" aria-expanded={showSet}
+                onClick={() => setShowSet((v) => !v)} title="Run settings">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.3 7.3 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.3 7.3 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.3 7.3 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.3 7.3 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z" /></svg>
+                <span className="setsum">{modelLabel} · {mode === "live" ? "Live" : "Replay"}{status ? ` · $${status.budget.left_usd.toFixed(2)} left` : ""}</span>
+              </button>
+              {showSet && (
+                <div className="setpop" role="dialog" aria-label="Run settings">
+                  <div className="sidebox">
+                    <label className="slabel" htmlFor="model">Model (both agents)</label>
+                    <select id="model" className="modelpick" value={model} onChange={(e) => setModel(e.target.value)} disabled={running}>
+                      {["good", "weak"].map((k) => {
+                        const ms = models.filter((m) => m.tool_use === k);
+                        if (!ms.length) return null;
+                        return (
+                          <optgroup key={k} label={k === "good" ? "Good at tool use" : "Weaker at tool use (may not finish)"}>
+                            {ms.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                          </optgroup>
+                        );
+                      })}
+                    </select>
+                    {modelNote && <div className="snote">{modelNote}</div>}
+                  </div>
+                  <div className="sidebox">
+                    <label className="slabel" htmlFor="pair">Agents to compare</label>
+                    <select id="pair" className="modelpick" value={pairKey(pair)} disabled={running}
+                      onChange={(e) => { setPair(PAIRS.find((p) => pairKey(p.pair) === e.target.value)!.pair); setPairTouched(true); }}>
+                      {PAIRS.map((p) => <option key={pairKey(p.pair)} value={pairKey(p.pair)}>{p.label}</option>)}
+                    </select>
+                    <div className="snote">{PAIRS.find((p) => pairKey(p.pair) === pairKey(pair))?.note}</div>
+                  </div>
+                  <div className="sidebox">
+                    <div className="slabel">Run mode</div>
+                    <div className="moderow" role="radiogroup" aria-label="Run mode">
+                      <label className={liveOk ? "" : "dis"} title={liveOk ? "Run both agents now" : REASON[status?.reason ?? ""] ?? ""}>
+                        <input type="radio" name="mode" checked={mode === "live"} disabled={!liveOk}
+                          onChange={() => { setMode("live"); setModeTouched(true); }} />
+                        Live
+                      </label>
+                      <label title="Play a recorded run of this question">
+                        <input type="radio" name="mode" checked={mode === "replay"}
+                          onChange={() => { setMode("replay"); setModeTouched(true); }} />
+                        Instant replay
+                      </label>
+                    </div>
+                    {mode === "live" && status && !liveOk && <div className="snote">{REASON[status.reason ?? ""] ?? "Live runs are not available."} Replays still work.</div>}
+                    {mode === "replay" && replayFor && <div className="snote">Plays a run recorded on {replayFor.recorded_at.slice(0, 10)} with {replayFor.model_label}.</div>}
+                    {mode === "replay" && q && !replayFor && <div className="snote">No recording of this question yet.</div>}
+                  </div>
+                  {status && (
+                    <div className="sidebox">
+                      <div className="slabel">Today</div>
+                      <div className="snote">
+                        ${status.budget.left_usd.toFixed(2)} of ${status.budget.daily_usd.toFixed(0)} live budget left<br />
+                        {status.visitor.runs_left} of {status.visitor.per_day} live runs left for you
+                      </div>
+                    </div>
+                  )}
+                  <button type="button" className="setdone" onClick={() => setShowSet(false)}>Done</button>
+                </div>
+              )}
+            </div>
+          </div>
           {loadError && <div className="notice">{loadError}</div>}
           <form
             className="askrow"
@@ -637,6 +641,24 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           <ChatWindow arm={shown[1]} state={run?.arms[shown[1]] ?? emptyArm()} run={run} />
         </section>
 
+        <div className="runnote">
+          <div className="snote">
+            Same model ({run?.modelLabel ?? modelLabel} {backendText(run?.backend ?? status?.backend)}), same prompt and tools. Only the data differs.
+          </div>
+          {!status?.freshness?.live && (
+            <div className="snote">
+              The sources are not changing right now, so every agent reads the same data, and the nightly warehouse matches the
+              others.
+            </div>
+          )}
+          {status?.freshness?.live && (
+            <div className="snote">
+              All agents read the same live data. The sources change all day; the warehouse was last loaded
+              {status.freshness.warehouse_loaded_at ? ` at ${siteTime(status.freshness.warehouse_loaded_at)}` : " at 00:00"}.
+              Expected answers are computed from the sources while the run happens.
+            </div>
+          )}
+        </div>
         {run?.error && <div className="notice">The run stopped: {run.error}</div>}
         {run?.verdict && <VerdictCard run={run} />}
 
