@@ -120,6 +120,17 @@ flowchart TB
 
 Everything runs on one EC2 VM, in the same AWS region as Bedrock, with Docker Compose: the Run API, the six source databases, MongoDB and Tapstate, and the Python sandbox. The Run API calls Claude on AWS Bedrock for both agents, with an IAM role on the VM, so no API key is stored in the app. The page is static and can sit on a CDN, so it stays up even while the VM is down for an update, and falls back to replays.
 
+## Model backend
+
+The connection to the model is switchable, set by one setting in the Run API, so the same app runs in development and on the public site.
+
+| Backend | Used for | Token numbers |
+| --- | --- | --- |
+| AWS Bedrock (Claude Opus 5.5) | The public site, and every number we publish | Real: the counts Bedrock reports for each call |
+| Claude Code headless mode, signed in with a Claude subscription | Local development and personal testing only, never the public site | Not comparable: Claude Code adds its own instructions and tool definitions to every turn, so the page labels these runs "dev backend, tokens not comparable" and they never enter the replay library |
+
+Both backends get the same prompt, tools and data. Heavy testing on the subscription backend runs into the plan's usage limits, because many-customer questions use 100k tokens or more per run, so ratio checks are done on Bedrock.
+
 ## Cost and abuse controls
 
 Each comparison runs two real agents and costs about $0.10–0.40 at Opus list price on Bedrock, so a public page needs a budget and a fallback. Proposed: live runs on a shared daily budget, and a clearly labelled recorded replay when the budget is used up.
@@ -164,7 +175,7 @@ Dataset candidates for both are still to be chosen. Manufacturing, from Adventur
 
 Phase 1 is six steps, each one testable on its own.
 
-1. **Run API.** Wrap the existing bank harness so one request starts both agents and streams their steps as server-sent events. Reuse the existing checker for the verdict.
+1. **Run API.** Wrap the existing bank harness so one request starts both agents and streams their steps as server-sent events. Reuse the existing checker for the verdict. The model backend is a setting: Claude Code headless for local development, Bedrock for real numbers.
 2. **Page.** The question list, the two streaming columns and the verdict card, in React.
 3. **Replay library.** Load the recorded runs whose traces have per-step detail, and play them through the same page.
 4. **Change generator and live checker.** The generator writing events into the sources, the expected answer computed at run time, and the freshness readout on the page.
