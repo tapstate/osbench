@@ -71,6 +71,9 @@ svg text{font-family:system-ui,sans-serif}
 .sendbtn{flex:none;background:var(--ink);color:var(--bg);border:0;border-radius:10px;padding:10px 18px;font:600 14px system-ui;cursor:pointer}
 .sendbtn:disabled{opacity:.45;cursor:default}
 .whyline{font-size:13px;color:var(--quiet);margin-top:10px}.whyline b{color:var(--ink)}
+.ownq{margin-top:10px;text-align:left}.ownq textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:10px 12px;font:14.5px system-ui;resize:vertical}
+.ownmeta{display:flex;gap:12px;justify-content:space-between;font-size:12.5px;color:var(--quiet);margin-top:6px}.ownmeta b{color:var(--warn)}.ownmeta .over{color:var(--bad);font-weight:600;white-space:nowrap}.ownmeta .quiet{white-space:nowrap}
+.tag.own{background:var(--note);color:var(--warn)}
 .notice{margin-top:10px;font-size:13px;border-radius:10px;padding:8px 12px;background:var(--note);text-align:left}
 .linkbtn{background:none;border:0;padding:0;color:var(--state);cursor:pointer;text-decoration:underline;font:inherit}
 .ts{margin-top:8px}

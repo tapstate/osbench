@@ -41,6 +41,7 @@ export type Status = {
   backend: string;
   comparable: boolean;
   replays: number;
+  custom?: { enabled: boolean; max_chars: number; min_chars: number };
 };
 
 export type ReplaySummary = {
@@ -74,12 +75,14 @@ export type ArmResult = {
   tokens: Tokens;
   elapsed_s: number;
   error: string | null;
-  correct?: boolean;
+  correct?: boolean | null;    // null: a visitor's own question, which is not checked
   stale?: boolean;
 };
 
 export type Verdict = {
   winner: ArmKey | "tie" | null;
+  checked?: boolean;           // false for a visitor's own question: no expected answer, no winner
+  agreement?: { status: "agree" | "differ" | "unknown"; note: string } | null;
   pair?: Pair;
   tied?: ArmKey[] | null;
   ratios?: Record<string, { tokens: number | null; latency: number | null }>;
@@ -134,7 +137,7 @@ export const api = {
   status: (model?: string) => get<Status>("/api/status" + (model ? `?model=${encodeURIComponent(model)}` : "")),
   replays: () => get<{ replays: ReplaySummary[] }>("/api/replays"),
   data: () => get<Catalog>("/api/data"),
-  async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string }) {
+  async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string; text?: string }) {
     const r = await fetch("/api/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },
