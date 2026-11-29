@@ -392,3 +392,18 @@ def test_tool_event_carries_a_small_sample(data_dir):
     t = rt.call("list_db", {"db_name": "crm"})
     assert "customers" in t.event["preview"]
     assert "sample" not in rt.call("return_answer", {"answer": "1"}).event
+
+
+def test_bedrock_throttling_is_reported_plainly(data_dir):
+    class ThrottlingException(Exception):
+        pass
+
+    class Throttled(StubBedrock):
+        def converse(self, **kw):
+            raise ThrottlingException("Too many requests, please wait before trying again.")
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(BedrockBackend(client=Throttled()).run("kimi", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
+    assert res.stop == "throttled" and res.error.startswith("Bedrock throttled")
