@@ -114,6 +114,7 @@ flowchart TB
   API -->|same question, same moment| T["Tapstate agent"]
   D -->|read-only queries| S["Source systems<br/>six databases, own key formats"]
   T -->|read-only queries| V["Tapstate view<br/>one document per customer, kept current"]
+  G["Change generator<br/>business events all day"] -->|writes| S
   S -->|CDC| V
 ```
 
