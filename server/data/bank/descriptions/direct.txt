@@ -1,4 +1,4 @@
-You are working with six databases to solve this query. They are the operational systems of one retail bank in India. Amounts are in Indian rupees (INR). Dates are stored as ISO-8601 text (YYYY-MM-DD).
+You are working with six databases to solve this query. They are the operational systems of one retail bank in Singapore. Amounts are in Singapore dollars (SGD). Dates are stored as ISO-8601 text (YYYY-MM-DD).
 The systems are live: new transactions, card freezes, mandate changes, loan repayments and other changes appear in them as soon as they are made.
 Each database is a separate PostgreSQL schema reached through its own connection; a query on one database cannot read another's tables.
 
@@ -31,13 +31,13 @@ Here are the descriptions of these six databases:
 3. lending
    - This database is stored in PostgreSQL and is the bank's loan management system.
    - This database consists of one table:
-     - loans: Home, personal and gold loans
+     - loans: Home, personal and renovation loans
        - Fields: loan_id, borrower_ref, loan_type, outstanding, rate, emi, remaining_tenure_months, next_due_date, status
 
 4. payments
    - This database is stored in PostgreSQL and is the bank's payments hub.
    - This database consists of one table:
-     - mandates: Standing payment mandates (UPI autopay, NACH and similar) that debit an account
+     - mandates: Standing payment mandates (GIRO, PayNow autopay and similar) that debit an account
        - Fields: mandate_id, debit_account, payee, amount, frequency, next_debit_date, status, mandate_type
 
 5. crm

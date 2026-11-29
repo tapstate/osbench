@@ -57,7 +57,7 @@
     "$n"
    ],
    "sql": {
-    "n": "SELECT count(*) FROM cbs.accounts a WHERE a.account_type = 'SAVINGS' AND EXISTS (SELECT 1 FROM cards.cards k WHERE substr(a.account_id, 3)::bigint = k.account_no AND k.status = 'frozen') AND EXISTS (SELECT 1 FROM payments.mandates m WHERE split_part(m.debit_account, '/', 2) = a.account_id AND m.status = 'active' AND m.mandate_type = 'UPI_AUTOPAY')"
+    "n": "SELECT count(*) FROM cbs.accounts a WHERE a.account_type = 'SAVINGS' AND EXISTS (SELECT 1 FROM cards.cards k WHERE substr(a.account_id, 3)::bigint = k.account_no AND k.status = 'frozen') AND EXISTS (SELECT 1 FROM payments.mandates m WHERE split_part(m.debit_account, '/', 2) = a.account_id AND m.status = 'active' AND m.mandate_type = 'PAYNOW_AUTOPAY')"
    }
   },
   "bank-q17": {
@@ -147,16 +147,16 @@
     "payments"
    ],
    "freshness": true,
-   "text": "Current time: {now}. A repayment-risk sweep: among customers who have at least one loan and at least one savings account, how many would be left with less than ₹50,000 across their savings accounts right now if one EMI on each of their loans, one premium on each of their insurance policies and one debit of each active mandate on their savings accounts were all taken from those accounts?",
+   "text": "Current time: {now}. A repayment-risk sweep: among customers who have at least one loan and at least one savings account, how many would be left with less than S$5,000 across their savings accounts right now if one instalment on each of their loans, one premium on each of their insurance policies and one debit of each active mandate on their savings accounts were all taken from those accounts?",
    "answer": null,
-   "why": "Balances move with every debit and credit today, and EMIs, premiums and mandates change what is due. A nightly copy has last night's balances.",
+   "why": "Balances move with every debit and credit today, and instalments, premiums and mandates change what is due. A nightly copy has last night's balances.",
    "live": {
     "answer": [
      "count",
      "$n"
     ],
     "sql": {
-     "n": "WITH sav AS (SELECT customer_id, sum(available_balance) AS bal FROM cbs.accounts WHERE account_type = 'SAVINGS' GROUP BY 1), emi AS (SELECT 'CUST_' || upper(borrower_ref) AS customer_id, sum(emi) AS amt FROM lending.loans GROUP BY 1), prem AS (SELECT 'CUST_' || split_part(policyholder_ref, ':', 2) AS customer_id, sum(premium) AS amt FROM insurance.policies GROUP BY 1), mand AS (SELECT a.customer_id, sum(m.amount) AS amt FROM payments.mandates m JOIN cbs.accounts a ON a.account_id = split_part(m.debit_account, '/', 2) WHERE m.status = 'active' AND a.account_type = 'SAVINGS' GROUP BY 1) SELECT count(*) FROM sav JOIN emi USING (customer_id) LEFT JOIN prem USING (customer_id) LEFT JOIN mand USING (customer_id) WHERE sav.bal - emi.amt - coalesce(prem.amt, 0) - coalesce(mand.amt, 0) < 50000"
+     "n": "WITH sav AS (SELECT customer_id, sum(available_balance) AS bal FROM cbs.accounts WHERE account_type = 'SAVINGS' GROUP BY 1), emi AS (SELECT 'CUST_' || upper(borrower_ref) AS customer_id, sum(emi) AS amt FROM lending.loans GROUP BY 1), prem AS (SELECT 'CUST_' || split_part(policyholder_ref, ':', 2) AS customer_id, sum(premium) AS amt FROM insurance.policies GROUP BY 1), mand AS (SELECT a.customer_id, sum(m.amount) AS amt FROM payments.mandates m JOIN cbs.accounts a ON a.account_id = split_part(m.debit_account, '/', 2) WHERE m.status = 'active' AND a.account_type = 'SAVINGS' GROUP BY 1) SELECT count(*) FROM sav JOIN emi USING (customer_id) LEFT JOIN prem USING (customer_id) LEFT JOIN mand USING (customer_id) WHERE sav.bal - emi.amt - coalesce(prem.amt, 0) - coalesce(mand.amt, 0) < 5000"
     }
    }
   }

@@ -4,7 +4,7 @@
 source_arm: direct
 hide_fields: [email, phone]
 featured:
-  name: Madhavi Nareshbhai Patel
+  name: Tan Jia Hui
   customer_id: CUST_0FE6E9CD
 
 # Per system: label, a short description, the table shown first, the columns holding a customer or
@@ -32,14 +32,14 @@ systems:
       card_controls: "account_no IN (7029842045, 1291297546)"
   lending:
     label: Lending
-    about: Home, personal and gold loans.
+    about: Home, personal and renovation loans.
     first: loans
     keys: [borrower_ref]
     featured:
       loans: "borrower_ref = '0fe6e9cd'"
   payments:
     label: Payments
-    about: Standing mandates such as UPI autopay and eNACH.
+    about: Standing mandates such as GIRO and PayNow autopay.
     first: mandates
     keys: [debit_account]
     featured:
@@ -66,7 +66,7 @@ systems:
 key_formats:
   - {system: Core banking, where: customers.customer_id, how: "Upper case, underscore", example: CUST_0FE6E9CD}
   - {system: Cards, where: "cards.account_no (no customer column)", how: "The account number as an integer, prefix dropped", example: "7029842045"}
-  - {system: Payments, where: "mandates.debit_account (no customer column)", how: "Branch code, slash, account", example: OURB0105821/SB1785318658, note: another customer}
+  - {system: Payments, where: "mandates.debit_account (no customer column)", how: "Branch code, slash, account", example: 7391-023/SB1785318658, note: another customer}
   - {system: Lending, where: loans.borrower_ref, how: "Lower-case suffix only", example: d8e9baba, note: CUST_D8E9BABA}
   - {system: Insurance, where: policies.policyholder_ref, how: "Bank code, colon, suffix", example: "OURB:D8E9BABA", note: CUST_D8E9BABA}
   - {system: CRM, where: "crm_customers._id, offers.customer", how: "Upper case, hyphen", example: CUST-0FE6E9CD}
