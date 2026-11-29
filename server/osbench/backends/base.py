@@ -39,12 +39,28 @@ class Tokens:
 
 @dataclass
 class AgentResult:
-    answer: str | None            # None: the agent never called return_answer
+    answer: str | None            # what return_answer received; None if it was never called
     stop: str                     # answered | no_answer | max_turns | timeout | error
     turns: int = 0
     tool_calls: int = 0
     tokens: Tokens = field(default_factory=Tokens)
     error: str | None = None
+    final_text: str | None = None  # the agent's last non-empty assistant text, kept by every backend
+    submitted: bool = False        # True when the answer came from return_answer
+
+    def note_text(self, text: str | None):
+        if text and text.strip():
+            self.final_text = text.strip()
+
+    def settle(self) -> "AgentResult":
+        """Applies the shared answer rule for every backend: a submitted answer is used as is; if the
+        agent stopped without calling return_answer, its final assistant text counts as its answer
+        (submitted stays False); with neither, there is no answer."""
+        if self.answer is not None:
+            self.submitted = True
+        elif self.final_text:
+            self.answer = self.final_text
+        return self
 
 
 class Backend:

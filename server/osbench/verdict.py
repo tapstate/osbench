@@ -34,6 +34,9 @@ def verdict(question, arms: dict[str, dict], model: str, comparable: bool) -> di
         winner, why = "direct", f"Both correct; direct sources used {round(1 / token_ratio, 2)}x fewer tokens."
     else:
         winner, why = "tie", f"Both correct, with token use within {TIE_RATIO}x of each other."
+    for label, a in (("direct sources", d), ("Tapstate", t)):
+        if a.get("answer") and a.get("submitted") is False:
+            why += f" The {label} agent's answer was taken from its final message; it did not submit it."
     rec = question.recorded or {}
     context = None
     if rec and rec.get("model") == model and rec.get("tapstate_median_tokens"):

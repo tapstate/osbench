@@ -114,7 +114,8 @@ class RunManager:
                 await asyncio.to_thread(tools.close)
             except Exception:
                 pass
-        out = {"answer": res.answer, "stop": res.stop, "turns": res.turns, "tool_calls": res.tool_calls,
+        res.settle()
+        out = {"answer": res.answer, "submitted": res.submitted, "stop": res.stop, "turns": res.turns, "tool_calls": res.tool_calls,
                "tokens": res.tokens.as_dict(), "elapsed_s": round(time.monotonic() - start, 2), "error": res.error}
         await run.add({"arm": key, "type": "done", **out})
         return out

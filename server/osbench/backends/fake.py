@@ -29,6 +29,10 @@ class FakeBackend(Backend):
             await asyncio.sleep(self.delay_s)
             res.turns += 1
             res.tokens.add(Tokens(input=self.tokens_per_turn * res.turns, output=50))
+            if name == "say":       # a turn with text only; the agent stops here, as a model would
+                res.note_text(args["text"])
+                await emit({"type": "turn", "turn": res.turns, "tokens": res.tokens.as_dict(), "text": args["text"]})
+                return res
             await emit({"type": "turn", "turn": res.turns, "tokens": res.tokens.as_dict(), "text": ""})
             r = await asyncio.to_thread(tools.call, name, args)
             res.tool_calls += 1
