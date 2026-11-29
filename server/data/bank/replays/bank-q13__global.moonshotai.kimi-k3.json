@@ -1,0 +1,722 @@
+{
+ "question_id": "bank-q13",
+ "model": "global.moonshotai.kimi-k3",
+ "model_label": "Kimi K3",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:34:30+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q13",
+    "group": "many_customers",
+    "systems": [
+     "crm",
+     "lending",
+     "payments",
+     "core_banking"
+    ],
+    "text": "How many customers in the HNI segment hold a home loan and have at least one paused mandate?",
+    "why": "The direct agent must pull rows for every matching customer from several systems and join them itself.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 108707,
+     "tapstate_median_tokens": 21509
+    }
+   },
+   "model": "global.moonshotai.kimi-k3",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.42,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 7,
+    "output": 281,
+    "cache_read": 0,
+    "cache_write": 1533,
+    "total": 1821
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 281,
+    "cache_read": 0,
+    "cache_write": 1533,
+    "total": 1821
+   },
+   "text": ""
+  },
+  {
+   "seq": 3,
+   "t": 1.42,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "crm",
+   "input": "crm",
+   "rows": 3,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 43,
+   "context_chars": 43,
+   "duration_s": 0.004
+  },
+  {
+   "seq": 4,
+   "t": 1.48,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "lending",
+   "input": "lending",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 9,
+   "context_chars": 9,
+   "duration_s": 0.062
+  },
+  {
+   "seq": 5,
+   "t": 1.48,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "payments",
+   "input": "payments",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 12,
+   "context_chars": 12,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 6,
+   "t": 1.49,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "core_banking",
+   "input": "core_banking",
+   "rows": 6,
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 83,
+   "context_chars": 83,
+   "duration_s": 0.01
+  },
+  {
+   "seq": 7,
+   "t": 2.84,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 7,
+    "output": 755,
+    "cache_read": 0,
+    "cache_write": 1447,
+    "total": 2209
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 755,
+    "cache_read": 0,
+    "cache_write": 1447,
+    "total": 2209
+   },
+   "text": ""
+  },
+  {
+   "seq": 8,
+   "t": 2.85,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\":\"customer\",\"pipeline\":[{\"$facet\":{\"segments\":[{\"$group\":{\"_id\":\"$profile.segment\",\"count\":{\"$sum\":1}}},{\"$sort\":{\"count\":-1}}],\"loan_types\":[{\"$unwind\":\"$loans\"},{\"$group\":{\"_id\":\"$loans.loan_type\",\"count\":{\"$sum\":1}}},{\"$sort\":{\"count\":-1}}],\"mandate_statuses\":[{\"$unwind\":\"$mandates\"},{\"$group\":{\"_id\":\"$mandates.status\",\"count\":{\"$sum\":1}}},{\"$sort\":{\"count\":-1}}]}}]}",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 329,
+   "context_chars": 329,
+   "duration_s": 0.011
+  },
+  {
+   "seq": 9,
+   "t": 3.18,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 14,
+    "output": 619,
+    "cache_read": 1533,
+    "cache_write": 2004,
+    "total": 4170
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 338,
+    "cache_read": 1533,
+    "cache_write": 471,
+    "total": 2349
+   },
+   "text": ""
+  },
+  {
+   "seq": 10,
+   "t": 3.18,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "crm",
+   "input": "{\"collection\":\"customers\",\"filter\":{\"segment\":\"HNI\"},\"projection\":{\"_id\":1,\"segment\":1,\"profession\":1},\"limit\":10}",
+   "rows": 10,
+   "ok": true,
+   "key": "var_call_5",
+   "result_chars": 773,
+   "context_chars": 773,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 11,
+   "t": 3.18,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT * FROM loans LIMIT 10",
+   "rows": 10,
+   "ok": true,
+   "key": "var_call_6",
+   "result_chars": 2258,
+   "context_chars": 2258,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 12,
+   "t": 3.18,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "payments",
+   "input": "SELECT * FROM mandates LIMIT 10",
+   "rows": 10,
+   "ok": true,
+   "key": "var_call_7",
+   "result_chars": 2248,
+   "context_chars": 2248,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 13,
+   "t": 3.18,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT account_id, customer_id, account_type, status FROM accounts LIMIT 10",
+   "rows": 10,
+   "ok": true,
+   "key": "var_call_8",
+   "result_chars": 1110,
+   "context_chars": 1110,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 14,
+   "t": 4.4,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 14,
+    "output": 978,
+    "cache_read": 1447,
+    "cache_write": 2374,
+    "total": 4813
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 223,
+    "cache_read": 1447,
+    "cache_write": 927,
+    "total": 2604
+   },
+   "text": ""
+  },
+  {
+   "seq": 15,
+   "t": 4.4,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\":\"customer\",\"pipeline\":[{\"$match\":{\"profile.segment\":\"HNI\",\"loans.loan_type\":\"home_loan\",\"mandates.status\":\"paused\"}},{\"$count\":\"count\"}]}",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 15,
+   "context_chars": 15,
+   "duration_s": 0.003
+  },
+  {
+   "seq": 16,
+   "t": 5.68,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 21,
+    "output": 1098,
+    "cache_read": 3821,
+    "cache_write": 2646,
+    "total": 7586
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 120,
+    "cache_read": 2374,
+    "cache_write": 272,
+    "total": 2773
+   },
+   "text": ""
+  },
+  {
+   "seq": 17,
+   "t": 5.68,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "18 customers in the HNI segment hold a home loan and have at least one paused mandate.",
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 18,
+   "t": 5.68,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "18 customers in the HNI segment hold a home loan and have at least one paused mandate.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 3,
+   "tool_calls": 3,
+   "tokens": {
+    "input": 21,
+    "output": 1098,
+    "cache_read": 3821,
+    "cache_write": 2646,
+    "total": 7586
+   },
+   "elapsed_s": 5.68,
+   "error": null
+  },
+  {
+   "seq": 19,
+   "t": 8.14,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 21,
+    "output": 1450,
+    "cache_read": 3537,
+    "cache_write": 4873,
+    "total": 9881
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 831,
+    "cache_read": 2004,
+    "cache_write": 2869,
+    "total": 5711
+   },
+   "text": ""
+  },
+  {
+   "seq": 20,
+   "t": 8.15,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "crm",
+   "input": "{\"collection\":\"customers\",\"pipeline\":[{\"$group\":{\"_id\":\"$segment\",\"count\":{\"$sum\":1}}}]}",
+   "rows": 3,
+   "ok": true,
+   "key": "var_call_9",
+   "result_chars": 96,
+   "context_chars": 96,
+   "duration_s": 0.003
+  },
+  {
+   "seq": 21,
+   "t": 8.15,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT loan_type, status, COUNT(*) AS count FROM loans GROUP BY loan_type, status ORDER BY loan_type, status",
+   "rows": 3,
+   "ok": true,
+   "key": "var_call_10",
+   "result_chars": 190,
+   "context_chars": 190,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 22,
+   "t": 8.15,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "payments",
+   "input": "SELECT status, COUNT(*) AS count FROM mandates GROUP BY status ORDER BY status",
+   "rows": 2,
+   "ok": true,
+   "key": "var_call_11",
+   "result_chars": 73,
+   "context_chars": 73,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 23,
+   "t": 8.15,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT COUNT(*) AS accounts FROM accounts; SELECT COUNT(*) AS customers FROM customers",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_12",
+   "result_chars": 20,
+   "context_chars": 20,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 24,
+   "t": 11.49,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 4,
+   "tokens": {
+    "input": 28,
+    "output": 2031,
+    "cache_read": 8410,
+    "cache_write": 5990,
+    "total": 16459
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 581,
+    "cache_read": 4873,
+    "cache_write": 1117,
+    "total": 6578
+   },
+   "text": ""
+  },
+  {
+   "seq": 25,
+   "t": 11.5,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "crm",
+   "input": "{\"collection\":\"customers\",\"filter\":{\"segment\":\"HNI\"},\"projection\":{\"_id\":1,\"segment\":1}}",
+   "rows": 157,
+   "ok": true,
+   "key": "var_call_13",
+   "result_chars": 6908,
+   "context_chars": 6908,
+   "duration_s": 0.003
+  },
+  {
+   "seq": 26,
+   "t": 11.5,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT borrower_ref, loan_id, loan_type, status FROM loans WHERE loan_type = 'home_loan'",
+   "rows": 184,
+   "ok": true,
+   "key": "var_call_14",
+   "result_chars": 18032,
+   "context_chars": 10000,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 27,
+   "t": 11.5,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "payments",
+   "input": "SELECT mandate_id, debit_account, status FROM mandates WHERE status = 'paused'",
+   "rows": 402,
+   "ok": true,
+   "key": "var_call_15",
+   "result_chars": 38592,
+   "context_chars": 10000,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 28,
+   "t": 11.5,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT account_id, customer_id FROM accounts",
+   "rows": 1306,
+   "ok": true,
+   "key": "var_call_16",
+   "result_chars": 83584,
+   "context_chars": 10000,
+   "duration_s": 0.003
+  },
+  {
+   "seq": 29,
+   "t": 16.37,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 5,
+   "tokens": {
+    "input": 35,
+    "output": 2930,
+    "cache_read": 14400,
+    "cache_write": 21221,
+    "total": 38586
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 899,
+    "cache_read": 5990,
+    "cache_write": 15231,
+    "total": 22127
+   },
+   "text": ""
+  },
+  {
+   "seq": 30,
+   "t": 17.23,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "import pandas as pd\n\nhni = pd.DataFrame(var_call_13)\nloans = pd.DataFrame(var_call_14)\nmand = pd.DataFrame(var_call_15)\nacct = pd.DataFrame(var_call_16)\n\n# Normalize customer IDs across systems\nhni_ids = set(hni['_id'].astype(str).str.replace('-', '_', regex=False).str.upper())\nhome_ids = set(('CUST_' + loans['borrower_ref'].astype(str).str.upper()))\n\nmand['account_id'] = mand['debit_account'].astype(str).str.split('/').str[-1]\npaused_accounts = set(mand['account_id'])\nacct_map = dict(zip(acct['account_id'].astype(str), acct['customer_id'].astype(str).str.upper()))\npaused_customer_ids = {acct_map[a] for a in paused_accounts if a in acct_map}\n\nqualifying = sorted(hni_ids & home_ids & paused_customer_ids)\n\nprint('HNI count:', len(hni_ids))\nprint('home loan borrower customer count:', len(home_ids))\nprint('paused mandate accounts:', len(paused_accounts), 'matched to core accounts:', len(paused_accounts & set(acct_map)), 'paused customer count:', len(paused_customer_ids))\nprint('HNI & home loan:', len(hni_ids & home_ids))\nprint('HNI & paused:', len(hni_ids & paused_customer_ids))\nprint('home loan & paused:', len(home_ids & paused_customer_ids))\nprint('QUALIFYING COUNT:', len(qualifying))\nprint(qualifying)\n\n# Diagnostics: unmatched IDs\nprint('home borrower refs not in core customer format sample:', [x for x in list(home_ids)[:5]])\nprint('paused accounts unmatched:', sorted(list(paused_accounts - set(acct_map)))[:10], 'count', len(paused_accounts - set(acct_map)))\nprint('HNI not in core customers:', sorted(list(hni_ids - set(acct['customer_id'].astype(str).str.upper())))[:10], 'count', len(hni_ids - set(acct['customer_id'].astype(str).str.upper())))\nprint('home IDs not in core customers:', sorted(list(home_ids - set(acct['customer_id'].astype(str).str.upper())))[:10], 'count', len(home_ids - set(acct['customer_id'].astype(str).str.upper())))",
+   "ok": true,
+   "key": "var_call_17",
+   "result_chars": 802,
+   "context_chars": 802,
+   "duration_s": 0.854
+  },
+  {
+   "seq": 31,
+   "t": 21.42,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 6,
+   "tokens": {
+    "input": 42,
+    "output": 3638,
+    "cache_read": 35621,
+    "cache_write": 22491,
+    "total": 61792
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 708,
+    "cache_read": 21221,
+    "cache_write": 1270,
+    "total": 23206
+   },
+   "text": ""
+  },
+  {
+   "seq": 32,
+   "t": 22.26,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "import pandas as pd\nhni = pd.DataFrame(var_call_13)\nloans = pd.DataFrame(var_call_14)\nmand = pd.DataFrame(var_call_15)\nacct = pd.DataFrame(var_call_16)\n\nhni_ids = set(hni['_id'].astype(str).str.replace('-', '_', regex=False).str.upper())\nloans['cust_id'] = 'CUST_' + loans['borrower_ref'].astype(str).str.upper()\nmand['account_id'] = mand['debit_account'].astype(str).str.split('/').str[-1]\nacct['customer_id'] = acct['customer_id'].astype(str).str.upper()\nmand2 = mand.merge(acct[['account_id','customer_id']], on='account_id', how='left')\n\nhome_counts = loans[loans['cust_id'].isin(hni_ids)].groupby('cust_id').size()\npaused_counts = mand2[mand2['customer_id'].isin(hni_ids)].groupby('customer_id').size()\nqual = sorted(set(home_counts.index) & set(paused_counts.index))\ndetail = pd.DataFrame({\n    'customer_id': qual,\n    'home_loans': [int(home_counts.get(c,0)) for c in qual],\n    'paused_mandates': [int(paused_counts.get(c,0)) for c in qual],\n}).sort_values('customer_id')\nprint(detail.to_string(index=False))\nprint('count', len(detail), 'sum home loans', detail.home_loans.sum(), 'sum paused mandates', detail.paused_mandates.sum())",
+   "ok": true,
+   "key": "var_call_18",
+   "result_chars": 889,
+   "context_chars": 889,
+   "duration_s": 0.838
+  },
+  {
+   "seq": 33,
+   "t": 24.67,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 7,
+   "tokens": {
+    "input": 49,
+    "output": 3836,
+    "cache_read": 58112,
+    "cache_write": 23526,
+    "total": 85523
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 198,
+    "cache_read": 22491,
+    "cache_write": 1035,
+    "total": 23731
+   },
+   "text": ""
+  },
+  {
+   "seq": 34,
+   "t": 24.67,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "18 customers. I counted distinct HNI-segment customers who have a home loan and at least one mandate with status \"paused\" on one of their accounts.",
+   "ok": true,
+   "key": "var_call_19",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 35,
+   "t": 24.68,
+   "arm": "direct",
+   "type": "done",
+   "answer": "18 customers. I counted distinct HNI-segment customers who have a home loan and at least one mandate with status \"paused\" on one of their accounts.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 7,
+   "tool_calls": 19,
+   "tokens": {
+    "input": 49,
+    "output": 3836,
+    "cache_read": 58112,
+    "cache_write": 23526,
+    "total": 85523
+   },
+   "elapsed_s": 24.68,
+   "error": null
+  },
+  {
+   "seq": 36,
+   "t": 24.68,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "18 customers. I counted distinct HNI-segment customers who have a home loan and at least one mandate with status \"paused\" on one of their accounts.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 7,
+     "tool_calls": 19,
+     "tokens": {
+      "input": 49,
+      "output": 3836,
+      "cache_read": 58112,
+      "cache_write": 23526,
+      "total": 85523
+     },
+     "elapsed_s": 24.68,
+     "error": null,
+     "correct": true
+    },
+    "tapstate": {
+     "answer": "18 customers in the HNI segment hold a home loan and have at least one paused mandate.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 3,
+     "tool_calls": 3,
+     "tokens": {
+      "input": 21,
+      "output": 1098,
+      "cache_read": 3821,
+      "cache_write": 2646,
+      "total": 7586
+     },
+     "elapsed_s": 5.68,
+     "error": null,
+     "correct": true
+    }
+   },
+   "verdict": {
+    "winner": "tapstate",
+    "why": "Both correct; Tapstate used 11.27x fewer tokens.",
+    "token_ratio": 11.27,
+    "latency_ratio": 4.35,
+    "expected": "18",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "18 customers. I counted distinct HNI-segment customers who have a home loan and at least one mandate with status \"paused\" on one of their accounts.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 7,
+    "tool_calls": 19,
+    "tokens": {
+     "input": 49,
+     "output": 3836,
+     "cache_read": 58112,
+     "cache_write": 23526,
+     "total": 85523
+    },
+    "elapsed_s": 24.68,
+    "error": null,
+    "correct": true
+   },
+   "tapstate": {
+    "answer": "18 customers in the HNI segment hold a home loan and have at least one paused mandate.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 3,
+    "tool_calls": 3,
+    "tokens": {
+     "input": 21,
+     "output": 1098,
+     "cache_read": 3821,
+     "cache_write": 2646,
+     "total": 7586
+    },
+    "elapsed_s": 5.68,
+    "error": null,
+    "correct": true
+   }
+  },
+  "verdict": {
+   "winner": "tapstate",
+   "why": "Both correct; Tapstate used 11.27x fewer tokens.",
+   "token_ratio": 11.27,
+   "latency_ratio": 4.35,
+   "expected": "18",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}
