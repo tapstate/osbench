@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from . import prompts
-from .backends.base import Backend, Limits
+from .backends.base import AgentResult, Backend, Limits
 from .config import Domain, Question
 from .sandbox import Sandbox
 from .tools import Databases, ToolRuntime
@@ -77,13 +77,17 @@ class RunManager:
             self.waiting -= 1
             await run.add({"type": "started", "question": run.question.public(), "model": run.model,
                            "backend": run.backend, "comparable": run.comparable})
-            results = await asyncio.gather(*(self._arm(run, a) for a in ARMS))
-            arms = dict(zip(ARMS, results))
-            run.result = {"arms": arms, "verdict": verdict(run.question, arms, run.model, run.comparable)}
-            await run.add({"type": "verdict", **run.result})
-        async with run._cond:
-            run.done = True
-            run._cond.notify_all()
+            try:
+                results = await asyncio.gather(*(self._arm(run, a) for a in ARMS))
+                arms = dict(zip(ARMS, results))
+                run.result = {"arms": arms, "verdict": verdict(run.question, arms, run.model, run.comparable)}
+                await run.add({"type": "verdict", **run.result})
+            except Exception as e:
+                await run.add({"type": "error", "error": f"{type(e).__name__}: {e}"})
+            finally:
+                async with run._cond:
+                    run.done = True
+                    run._cond.notify_all()
 
     async def _arm(self, run: Run, key: str) -> dict:
         arm = self.domain.arms[key]
@@ -96,8 +100,13 @@ class RunManager:
         start = time.monotonic()
         try:
             res = await self.backend.run(run.model, system, user, tools, emit, self.limits)
+        except Exception as e:      # one arm failing must still end the run with a verdict
+            res = AgentResult(answer=None, stop="error", error=f"{type(e).__name__}: {e}")
         finally:
-            await asyncio.to_thread(tools.close)
+            try:
+                await asyncio.to_thread(tools.close)
+            except Exception:
+                pass
         out = {"answer": res.answer, "stop": res.stop, "turns": res.turns, "tool_calls": res.tool_calls,
                "tokens": res.tokens.as_dict(), "elapsed_s": round(time.monotonic() - start, 2), "error": res.error}
         await run.add({"arm": key, "type": "done", **out})

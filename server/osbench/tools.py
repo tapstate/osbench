@@ -123,13 +123,14 @@ class Databases:
             return [r[0] for r in cur.fetchall()]
 
     def close(self):
-        for conn in self._open.values():
-            close = getattr(conn, "close", None) or getattr(getattr(conn, "client", None), "close", None)
-            if close:
-                try:
-                    close()
-                except Exception:
-                    pass
+        for name, conn in self._open.items():
+            # A pymongo Database turns any attribute into a Collection (which refuses bool()), so a
+            # Mongo entry is closed through its client, never through getattr(db, "close").
+            target = conn.client if self.config[name]["type"] == "mongo" else conn
+            try:
+                target.close()
+            except Exception:
+                pass
         self._open.clear()
 
 

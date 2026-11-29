@@ -12,6 +12,7 @@ from pathlib import Path
 import boto3
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from osbench.backends.bedrock import rejects_temperature  # noqa: E402
 from osbench.config import load_models  # noqa: E402
 
 PROBE_TOOL = {"tools": [{"toolSpec": {
@@ -20,15 +21,23 @@ PROBE_TOOL = {"tools": [{"toolSpec": {
 
 
 def probe(rt, model_id):
+    kw = dict(modelId=model_id, toolConfig=PROBE_TOOL,
+              messages=[{"role": "user", "content": [{"text": "What is 2 + 3? Reply with the tool."}]}])
+    note = ""
     try:
-        r = rt.converse(modelId=model_id, toolConfig=PROBE_TOOL, inferenceConfig={"maxTokens": 200, "temperature": 0},
-                        messages=[{"role": "user", "content": [{"text": "What is 2 + 3? Reply with the tool."}]}])
+        try:
+            r = rt.converse(inferenceConfig={"maxTokens": 200, "temperature": 0}, **kw)
+        except Exception as e:
+            if not rejects_temperature(e):
+                raise
+            r = rt.converse(inferenceConfig={"maxTokens": 200}, **kw)
+            note = ", no temperature"
     except Exception as e:
-        return False, f"{type(e).__name__}: {str(e)[:120]}"
+        return False, f"{type(e).__name__}: {str(e).removeprefix('An error occurred ')[:160]}"
     uses = [b["toolUse"] for b in r["output"]["message"]["content"] if "toolUse" in b]
     if not uses:
         return False, "answered without calling the tool"
-    return True, f"tool call ok ({uses[0].get('input')})"
+    return True, f"tool call ok ({uses[0].get('input')}{note})"
 
 
 def main():

@@ -118,6 +118,29 @@ def test_bedrock_backend_loop(data_dir):
     assert [e["type"] for e in events] == ["turn", "tool", "turn", "tool"]
 
 
+def test_bedrock_drops_rejected_temperature(data_dir):
+    class ValidationException(Exception):
+        pass
+
+    class NoTemperature(StubBedrock):
+        rejected = 0
+
+        def converse(self, **kw):
+            if "temperature" in kw["inferenceConfig"]:
+                self.rejected += 1
+                raise ValidationException("This model doesn't support the temperature parameter.")
+            return super().converse(**kw)
+
+    async def emit(ev):
+        pass
+
+    stub = NoTemperature()
+    res = asyncio.run(BedrockBackend(client=stub).run("kimi", "sys", "q", runtime(data_dir, "tapstate"), emit,
+                                                      Limits()))
+    assert res.stop == "answered" and res.turns == 2
+    assert stub.rejected == 1        # retried once, then remembered for the model
+
+
 def test_bedrock_max_turns(data_dir):
     class Loop(StubBedrock):
         def converse(self, **kw):
@@ -172,3 +195,34 @@ def test_api_end_to_end(data_dir):
     tools = [e for e in seen if e["type"] == "tool"]
     assert {e["arm"] for e in tools} == {"direct", "tapstate"}
     assert all("rows" in e or e["tool"] in ("execute_python", "return_answer") for e in tools)
+
+
+def test_close_mongo_database():
+    """A pymongo Database answers any attribute with a Collection, and Collections refuse truth testing."""
+    from pymongo import MongoClient
+    client = MongoClient("mongodb://127.0.0.1:1/", connect=False)
+    dbs = Databases({"m": {"type": "mongo", "uri": "unused", "db": "x"}})
+    dbs._open["m"] = client["x"]
+    closed = []
+    client.close = lambda: closed.append(True)
+    dbs.close()
+    assert closed == [True] and not dbs._open
+
+
+def test_run_finishes_when_an_arm_crashes(data_dir):
+    class Crash(FakeBackend):
+        async def run(self, model, system, user, tools, emit, limits):
+            if "state" in tools.databases.names():
+                raise RuntimeError("boom")
+            return await super().run(model, system, user, tools, emit, limits)
+
+    async def go():
+        mgr = RunManager(load_domain("toy", data_dir), Crash({"cards": DIRECT_SCRIPT, "state": STATE_SCRIPT}),
+                         sandbox_mode="local")
+        run = mgr.start("toy-1", "model-a")
+        seen = [ev async for ev in run.stream()]
+        return run, seen
+    run, seen = asyncio.run(asyncio.wait_for(go(), 10))
+    assert run.done and seen[-1]["type"] == "verdict"
+    tap = run.result["arms"]["tapstate"]
+    assert tap["stop"] == "error" and "boom" in tap["error"] and tap["answer"] is None

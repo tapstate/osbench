@@ -23,6 +23,11 @@ def usage_tokens(usage: dict) -> Tokens:
                   cache_read=usage.get("cacheReadInputTokens", 0), cache_write=usage.get("cacheWriteInputTokens", 0))
 
 
+def rejects_temperature(e: Exception) -> bool:
+    """Some Bedrock models (e.g. Kimi K3) refuse any temperature value with a ValidationException."""
+    return type(e).__name__ == "ValidationException" and "temperature" in str(e)
+
+
 class BedrockBackend(Backend):
     name = "bedrock"
     comparable = True
@@ -33,6 +38,23 @@ class BedrockBackend(Backend):
             client = boto3.client("bedrock-runtime", region_name=region or os.environ.get("AWS_REGION", "us-east-1"))
         self.client = client
         self.max_output_tokens = max_output_tokens
+        self.no_temperature: set[str] = set()    # models that reject the temperature setting
+
+    def _inference(self, model: str) -> dict:
+        cfg = {"maxTokens": self.max_output_tokens}
+        if model not in self.no_temperature:
+            cfg["temperature"] = 0
+        return cfg
+
+    def _converse(self, model: str, **kw):
+        """One Converse call; a model that rejects `temperature` is retried, and remembered, without it."""
+        try:
+            return self.client.converse(modelId=model, inferenceConfig=self._inference(model), **kw)
+        except Exception as e:
+            if model in self.no_temperature or not rejects_temperature(e):
+                raise
+            self.no_temperature.add(model)
+            return self.client.converse(modelId=model, inferenceConfig=self._inference(model), **kw)
 
     async def run(self, model: str, system: str, user: str, tools: ToolRuntime, emit: Emit,
                   limits: Limits) -> AgentResult:
@@ -50,8 +72,7 @@ class BedrockBackend(Backend):
                 return res
             try:
                 resp = await asyncio.wait_for(asyncio.to_thread(
-                    self.client.converse, modelId=model, system=[{"text": system}], messages=messages,
-                    toolConfig=cfg, inferenceConfig={"maxTokens": self.max_output_tokens, "temperature": 0}), left)
+                    self._converse, model, system=[{"text": system}], messages=messages, toolConfig=cfg), left)
             except asyncio.TimeoutError:
                 res.stop = "timeout"
                 return res
