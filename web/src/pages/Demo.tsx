@@ -110,6 +110,7 @@ const STOP_TEXT: Record<string, string> = {
   token_limit: "hit the token limit",
   timeout: "ran out of time",
   error: "stopped on an error",
+  throttled: "was throttled by Bedrock",
 };
 
 function activity(state: ArmState): string {
@@ -166,6 +167,9 @@ function ChatWindow({ arm, state, run, tourId }: { arm: ArmKey; state: ArmState;
                 <div className="answertext">{res.answer.length > 900 ? res.answer.slice(0, 900) + "…" : res.answer}</div>
               ) : (
                 <div className="quiet">I couldn't find an answer.</div>
+              )}
+              {res.error && (res.stop === "throttled" || res.stop === "error") && (
+                <div className="errtext">{res.stop === "throttled" ? res.error : `Error: ${res.error.slice(0, 300)}`}</div>
               )}
               <div className="sub">
                 {res.answer && !res.submitted ? "Taken from its final message; it " : "It "}
