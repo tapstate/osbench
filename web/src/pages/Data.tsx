@@ -239,7 +239,7 @@ export default function Data() {
           <h2>Look inside each system</h2>
           <p className="sub">
             Pick a system, then a table, to see its columns and a few sample rows. Key columns are highlighted. A bar on the left
-            of a row marks one of {cat.featured?.name ? `${cat.featured.name.split(" ")[0]}'s` : "the featured customer's"} rows.
+            of a row marks one of {cat.featured?.name ? `${cat.featured.name}'s` : "the featured customer's"} rows.
           </p>
           <div className="dtabs" role="tablist">
             {tabs.map((t) => (
@@ -254,7 +254,7 @@ export default function Data() {
       )}
 
       <p className="foot quiet">
-        The data is synthetic: an invented Indian retail bank. E-mail addresses and phone numbers are hidden on this page. The
+        The data is synthetic: an invented Singapore retail bank. E-mail addresses and phone numbers are hidden on this page. The
         rows are read live, with the same read-only logins the agents use.
       </p>
     </main>
