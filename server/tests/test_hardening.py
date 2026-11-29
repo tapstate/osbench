@@ -36,3 +36,8 @@ def test_mongo_write_stages_refused():
                 {"collection": "c", "pipeline": [{"$facet": {"a": [{"$project": {"x": {"$function": {}}}}]}}]}):
         with pytest.raises(PermissionError):
             _check_mongo(bad)
+
+
+def test_python_runs_with_nothing_stored():
+    """The first tool call can be execute_python, before any result is stored."""
+    assert Sandbox(mode="local").run("print(6 * 7)", {}).strip() == "42"

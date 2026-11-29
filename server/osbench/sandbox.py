@@ -18,7 +18,7 @@ PRELUDE = """
 import json, pathlib
 for _p in sorted(pathlib.Path({store!r}).glob('*.json')):
     globals()[_p.stem] = json.loads(_p.read_text())
-del _p
+globals().pop("_p", None)
 """
 
 
