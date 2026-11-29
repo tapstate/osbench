@@ -224,5 +224,24 @@ def test_run_finishes_when_an_arm_crashes(data_dir):
         return run, seen
     run, seen = asyncio.run(asyncio.wait_for(go(), 10))
     assert run.done and seen[-1]["type"] == "verdict"
+    assert {e["arm"] for e in seen if e["type"] == "done"} == {"direct", "tapstate"}
     tap = run.result["arms"]["tapstate"]
     assert tap["stop"] == "error" and "boom" in tap["error"] and tap["answer"] is None
+
+
+def test_run_finishes_when_an_arm_never_returns(data_dir):
+    class Hang(FakeBackend):
+        async def run(self, model, system, user, tools, emit, limits):
+            if "state" in tools.databases.names():
+                await asyncio.Event().wait()
+            return await super().run(model, system, user, tools, emit, limits)
+
+    async def go():
+        mgr = RunManager(load_domain("toy", data_dir), Hang({"cards": DIRECT_SCRIPT, "state": STATE_SCRIPT}),
+                         limits=Limits(timeout_s=0.2), sandbox_mode="local", grace_s=0.1)
+        run = mgr.start("toy-1", "model-a")
+        return run, [ev async for ev in run.stream()]
+    run, seen = asyncio.run(asyncio.wait_for(go(), 10))
+    assert seen[-1]["type"] == "verdict"
+    assert {e["arm"] for e in seen if e["type"] == "done"} == {"direct", "tapstate"}
+    assert run.result["arms"]["tapstate"]["stop"] == "timeout"

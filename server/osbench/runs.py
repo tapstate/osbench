@@ -53,11 +53,12 @@ class Run:
 
 class RunManager:
     def __init__(self, domain: Domain, backend: Backend, limits: Limits | None = None, sandbox_mode: str | None = None,
-                 max_concurrent: int = 4):
+                 max_concurrent: int = 4, grace_s: float = 15.0):
         self.domain = domain
         self.backend = backend
         self.limits = limits or Limits()
         self.sandbox_mode = sandbox_mode
+        self.grace_s = grace_s
         self.runs: dict[str, Run] = {}
         self.slots = asyncio.Semaphore(max_concurrent)
         self.waiting = 0
@@ -99,7 +100,13 @@ class RunManager:
 
         start = time.monotonic()
         try:
-            res = await self.backend.run(run.model, system, user, tools, emit, self.limits)
+            # The backends keep their own deadline; this outer one also covers a tool call or a
+            # backend that never returns, so every arm ends and the run always reaches its verdict.
+            res = await asyncio.wait_for(self.backend.run(run.model, system, user, tools, emit, self.limits),
+                                         self.limits.timeout_s + self.grace_s)
+        except asyncio.TimeoutError:
+            res = AgentResult(answer=None, stop="timeout",
+                              error=f"the agent did not finish within {self.limits.timeout_s:g} s")
         except Exception as e:      # one arm failing must still end the run with a verdict
             res = AgentResult(answer=None, stop="error", error=f"{type(e).__name__}: {e}")
         finally:
