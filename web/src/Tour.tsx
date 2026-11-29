@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useT } from "./i18n";
 
 export type TourStep = { target: string; title: string; text: string };
 
@@ -15,6 +16,7 @@ function seen(): boolean {
 /** A short guided tour: highlights one element at a time with a tip under it. Runs once per browser,
  *  again from the header's "Guided tour", or with #tour in the address. */
 export default function Tour({ steps, restart }: { steps: TourStep[]; restart: number }) {
+  const t = useT();
   const [i, setI] = useState<number>(-1);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
@@ -63,12 +65,12 @@ export default function Tour({ steps, restart }: { steps: TourStep[]; restart: n
   const s = steps[i];
   const last = i === steps.length - 1;
   return (
-    <div className="tip" style={{ top: pos.top, left: pos.left }} role="dialog" aria-label={s.title}>
-      <div className="n">{i + 1} of {steps.length}</div>
-      <b>{s.title}</b>
-      <div>{s.text}</div>
-      <button type="button" onClick={() => (last ? end() : setI(i + 1))}>{last ? "Got it" : "Next"}</button>
-      {!last && <button type="button" className="skip" onClick={end}>Skip tour</button>}
+    <div className="tip" style={{ top: pos.top, left: pos.left }} role="dialog" aria-label={t(s.title)}>
+      <div className="n">{t("{i} of {n}", { i: i + 1, n: steps.length })}</div>
+      <b>{t(s.title)}</b>
+      <div>{t(s.text)}</div>
+      <button type="button" onClick={() => (last ? end() : setI(i + 1))}>{last ? t("Got it") : t("Next")}</button>
+      {!last && <button type="button" className="skip" onClick={end}>{t("Skip tour")}</button>}
     </div>
   );
 }

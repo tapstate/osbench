@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api, fmt, Status } from "./api";
 import Home from "./pages/Home";
 import Demo from "./pages/Demo";
 import Data from "./pages/Data";
 import Methods from "./pages/Methods";
+import { LangPicker, useT } from "./i18n";
 
 /** Polls /api/status so the header and the demo share one view of the budget and freshness. */
 function useStatus(): [Status | null, () => void] {
@@ -24,21 +25,23 @@ function useStatus(): [Status | null, () => void] {
 }
 
 function Freshness({ status }: { status: Status | null }) {
+  const t = useT();
   const f = status?.freshness;
   if (!f) return null;
   if (!f.live)
     return (
       <div className="fresh" id="t-fresh">
-        <span><span className="dot off" />Source changes paused</span>
+        <span><span className="dot off" />{t("Source changes paused")}</span>
       </div>
     );
   const last = f.last_write ? new Date(f.last_write).toLocaleTimeString([], { hour12: false }) : "–";
+  const k = (s: string, v: ReactNode) => <span>{t(s)} <b>{v}</b></span>;
   return (
-    <div className="fresh" id="t-fresh" title="A generator writes business events into the six source systems all day.">
-      <span><span className="dot" />Sources changing live</span>
-      <span>Last source write <b>{last}</b></span>
-      {f.lag_s != null && <span>Tapstate behind sources by <b>{f.lag_s.toFixed(1)} s</b></span>}
-      {f.events_today != null && <span>Events today <b>{fmt(f.events_today)}</b></span>}
+    <div className="fresh" id="t-fresh" title={t("A generator writes business events into the six source systems all day.")}>
+      <span><span className="dot" />{t("Sources changing live")}</span>
+      {k("Last source write", last)}
+      {f.lag_s != null && k("Tapstate behind sources by", `${f.lag_s.toFixed(1)} s`)}
+      {f.events_today != null && k("Events today", fmt(f.events_today))}
     </div>
   );
 }
@@ -47,6 +50,7 @@ export default function App() {
   const [status, refresh] = useStatus();
   const loc = useLocation();
   const [tourKey, setTourKey] = useState(0);
+  const t = useT();
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [loc.pathname]);
@@ -54,16 +58,17 @@ export default function App() {
     <>
       <header className="top">
         <NavLink to="/" className="brand">
-          OSBench <span>Same question, two agents, different data</span>
+          OSBench <span>{t("Same question, two agents, different data")}</span>
         </NavLink>
         <nav className="nav" aria-label="Main">
-          <NavLink to="/" end>Home</NavLink>
-          <NavLink to="/demo">Demo</NavLink>
-          <NavLink to="/data">The data</NavLink>
-          <NavLink to="/methods">Methods</NavLink>
+          <NavLink to="/" end>{t("Home")}</NavLink>
+          <NavLink to="/demo">{t("Demo")}</NavLink>
+          <NavLink to="/data">{t("The data")}</NavLink>
+          <NavLink to="/methods">{t("Methods")}</NavLink>
           {loc.pathname === "/demo" && (
-            <button type="button" onClick={() => setTourKey((k) => k + 1)}>Guided tour</button>
+            <button type="button" onClick={() => setTourKey((k) => k + 1)}>{t("Guided tour")}</button>
           )}
+          <LangPicker />
         </nav>
         <Freshness status={status} />
       </header>

@@ -20,6 +20,7 @@ import {
   Verdict,
 } from "../api";
 import Tour, { TourStep } from "../Tour";
+import { Rich, T, useLang, useT } from "../i18n";
 import { ExArm, HowTapstate, SameCustomer, stats, WhyGap } from "./Explain";
 
 /* ---------- following a run ---------- */
@@ -141,26 +142,27 @@ const pairKey = (p: Pair) => p.join(",");
 const TAB_NAME: Record<ArmKey, string> = { direct: "Direct", warehouse: "Warehouse", tapstate: "Tapstate" };
 
 const STOP_TEXT: Record<string, string> = {
-  answered: "submitted its answer",
-  no_answer: "stopped without submitting",
-  max_turns: "hit the 20-turn limit",
-  token_limit: "hit the token limit",
-  timeout: "ran out of time",
-  error: "stopped on an error",
-  throttled: "was throttled by Bedrock",
+  answered: "It submitted its answer",
+  no_answer: "It stopped without submitting",
+  max_turns: "It hit the 20-turn limit",
+  token_limit: "It hit the token limit",
+  timeout: "It ran out of time",
+  error: "It stopped on an error",
+  throttled: "It was throttled by Bedrock",
 };
 
-function activity(state: ArmState): string {
+function activity(state: ArmState, t: T): string {
   const last = [...state.steps].reverse().find((s) => s.kind === "tool") as { kind: "tool"; ev: RunEvent } | undefined;
-  if (!last) return "Thinking";
+  if (!last) return t("Thinking");
   const ev = last.ev;
-  if (ev.tool === "execute_python") return "Running Python on its results";
-  if (ev.tool === "list_db") return `Looking at ${sysLabel(ev.system as string)}'s tables`;
-  return `Querying ${sysLabel(ev.system as string)}`;
+  if (ev.tool === "execute_python") return t("Running Python on its results");
+  if (ev.tool === "list_db") return t("Looking at {s}'s tables", { s: t(sysLabel(ev.system as string)) });
+  return t("Querying {s}", { s: t(sysLabel(ev.system as string)) });
 }
 
 /** A chat window: the question, a working indicator, then the agent's answer. */
 function ChatWindow({ arm, state, run, tourId }: { arm: ArmKey; state: ArmState; run: RunState | null; tourId?: string }) {
+  const t = useT();
   const info = ARM_INFO[arm];
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -173,26 +175,26 @@ function ChatWindow({ arm, state, run, tourId }: { arm: ArmKey; state: ArmState;
       <div className="chatcap">
         <span className="capdot" />
         <div>
-          <div className="captitle">{info.caption}</div>
-          <div className="capdesc">{info.desc}</div>
+          <div className="captitle">{t(info.caption)}</div>
+          <div className="capdesc">{t(info.desc)}</div>
         </div>
       </div>
       <div className="chatbody" ref={box} aria-live="polite">
-        {!run && <div className="chatempty">Pick a question and send it to both agents.</div>}
+        {!run && <div className="chatempty">{t("Pick a question and send it to both agents.")}</div>}
         {run && (
           <div className="msg user">
-            <div className="ububble">{run.question.text}</div>
+            <div className="ububble">{questionText(t, run.question.text)}</div>
           </div>
         )}
         {run && run.queued != null && !run.started && (
-          <div className="msg bot"><span className="avatar">{info.initial}</span><div className="btext quiet">Waiting for a free slot (position {run.queued})…</div></div>
+          <div className="msg bot"><span className="avatar">{info.initial}</span><div className="btext quiet">{t("Waiting for a free slot (position {n})…", { n: run.queued })}</div></div>
         )}
         {working && (
           <div className="msg bot">
             <span className="avatar">{info.initial}</span>
             <div className="btext quiet">
-              {activity(state)}<span className="dots"><i /><i /><i /></span>
-              <div className="sub">{state.queries} {state.queries === 1 ? "step" : "steps"} so far · {fmt(state.tokens)} tokens</div>
+              {activity(state, t)}<span className="dots"><i /><i /><i /></span>
+              <div className="sub">{t(state.queries === 1 ? "{n} step so far" : "{n} steps so far", { n: state.queries })} · {t("{n} tokens", { n: fmt(state.tokens) })}</div>
             </div>
           </div>
         )}
@@ -203,21 +205,21 @@ function ChatWindow({ arm, state, run, tourId }: { arm: ArmKey; state: ArmState;
               {res.answer ? (
                 <div className="answertext">{res.answer.length > 900 ? res.answer.slice(0, 900) + "…" : res.answer}</div>
               ) : (
-                <div className="quiet">I couldn't find an answer.</div>
+                <div className="quiet">{t("I couldn't find an answer.")}</div>
               )}
               {res.error && (res.stop === "throttled" || res.stop === "error") && (
-                <div className="errtext">{res.stop === "throttled" ? res.error : `Error: ${res.error.slice(0, 300)}`}</div>
+                <div className="errtext">{res.stop === "throttled" ? res.error : `${t("Error:")} ${res.error.slice(0, 300)}`}</div>
               )}
               <div className="sub">
-                {res.answer && !res.submitted ? "Taken from its final message; it " : "It "}
-                {STOP_TEXT[res.stop] ?? res.stop} · {fmt(res.tokens.total)} tokens · {res.elapsed_s.toFixed(1)} s
+                {res.answer && !res.submitted ? t("Taken from its final message.") + " " : ""}
+                {STOP_TEXT[res.stop] ? t(STOP_TEXT[res.stop]) : res.stop} · {t("{n} tokens", { n: fmt(res.tokens.total) })} · {res.elapsed_s.toFixed(1)} s
               </div>
             </div>
           </div>
         )}
       </div>
       <div className="fakeinput" aria-hidden="true">
-        <span>Message the agent</span>
+        <span>{t("Message the agent")}</span>
         <span className="fakesend">↑</span>
       </div>
     </div>
@@ -240,14 +242,16 @@ function SampleTable({ sample }: { sample: { columns: string[]; rows: unknown[][
 }
 
 function ToolDetail({ ev }: { ev: RunEvent }) {
+  const t = useT();
   const rows = ev.rows as number | undefined;
   const chars = (ev.context_chars as number) ?? 0;
   const total = (ev.result_chars as number) ?? chars;
   let title: React.ReactNode;
-  if (ev.tool === "return_answer") title = <>Submitted its answer</>;
-  else if (ev.tool === "execute_python") title = <>Ran <b>Python</b></>;
-  else if (ev.tool === "list_db") title = <>Listed tables in <b>{sysLabel(ev.system as string)}</b></>;
-  else title = <>Queried <b>{sysLabel(ev.system as string)}</b></>;
+  const sys = t(sysLabel(ev.system as string));
+  if (ev.tool === "return_answer") title = <>{t("Submitted its answer")}</>;
+  else if (ev.tool === "execute_python") title = <Rich s={t("Ran <b>Python</b>")} />;
+  else if (ev.tool === "list_db") title = <Rich s={t("Listed tables in <b>{s}</b>", { s: sys })} />;
+  else title = <Rich s={t("Queried <b>{s}</b>", { s: sys })} />;
   const sample = ev.sample as { columns: string[]; rows: unknown[][] } | undefined;
   return (
     <div className={"tooldetail" + (ev.ok ? "" : " err")}>
@@ -255,8 +259,8 @@ function ToolDetail({ ev }: { ev: RunEvent }) {
         <span>{title}</span>
         {ev.tool !== "return_answer" && (
           <span className="tdsize">
-            {rows != null && ev.tool === "query_db" && <>{fmt(rows)} {rows === 1 ? "row" : "rows"} · </>}
-            +{fmt(chars)} chars to context{total > chars ? ` (of ${fmt(total)})` : ""}
+            {rows != null && ev.tool === "query_db" && <>{t(rows === 1 ? "{n} row" : "{n} rows", { n: fmt(rows) })} · </>}
+            {total > chars ? t("+{n} chars to context (of {m})", { n: fmt(chars), m: fmt(total) }) : t("+{n} chars to context", { n: fmt(chars) })}
           </span>
         )}
       </div>
@@ -271,31 +275,32 @@ function ToolDetail({ ev }: { ev: RunEvent }) {
 
 /** Everything the agent did: each turn with its tokens, each query with its SQL and a sample of what came back. */
 function DetailPanel({ arm, state, run, now, tourCounters, mark }: { arm: ArmKey; state: ArmState; run: RunState | null; now: number; tourCounters?: string; mark?: boolean }) {
+  const t = useT();
   const info = ARM_INFO[arm];
   // Once the run has its verdict, the costliest turn is marked with what made it costly.
-  const hot = mark && run?.verdict && state.result ? stats(exArm(arm, state)).hot : null;
+  const hot = mark && run?.verdict && state.result ? stats(exArm(arm, state), t).hot : null;
   let inHot = false;
   const secs = state.result ? state.result.elapsed_s : run?.started ? Math.max(0, (now - run.startedAt) / 1000) : 0;
   return (
     <div className="detail" style={{ ["--c" as string]: info.color }}>
       <div className="dhead">
-        <div className="dtitle">What the agent did</div>
+        <div className="dtitle">{t("What the agent did")}</div>
         <div className="counters" id={tourCounters}>
-          <div>Tokens<b>{fmt(state.tokens)}</b></div>
-          <div>Turns<b>{state.turns}</b></div>
-          <div>Queries<b>{state.queries}</b></div>
-          <div>Rows read<b>{fmt(state.rows)}</b></div>
-          <div>Time<b>{secs.toFixed(1)} s</b></div>
+          <div>{t("Tokens")}<b>{fmt(state.tokens)}</b></div>
+          <div>{t("Turns")}<b>{state.turns}</b></div>
+          <div>{t("Queries")}<b>{state.queries}</b></div>
+          <div>{t("Rows read")}<b>{fmt(state.rows)}</b></div>
+          <div>{t("Time")}<b>{secs.toFixed(1)} s</b></div>
         </div>
       </div>
       <div className="dsteps">
-        {!state.steps.length && <div className="chatempty">Each turn, query and result appears here.</div>}
+        {!state.steps.length && <div className="chatempty">{t("Each turn, query and result appears here.")}</div>}
         {state.steps.map((s, i) => {
           if (s.kind === "turn") inHot = !!hot && s.turn === hot.turn;
           return s.kind === "turn" ? (
             <div className={"turn" + (inHot ? " hot" : "")} key={i} id={inHot ? `hot-${arm}` : undefined}>
-              {inHot && <div className="hottag">Costliest step · {hot!.cause}</div>}
-              <div className="turnhead"><span>Turn {s.turn}</span><span>{fmt(s.tokens)} tokens</span></div>
+              {inHot && <div className="hottag">{t("Costliest step")} · {hot!.cause}</div>}
+              <div className="turnhead"><span>{t("Turn {n}", { n: s.turn })}</span><span>{t("{n} tokens", { n: fmt(s.tokens) })}</span></div>
               {s.text && <div className="say">{s.text.length > 600 ? s.text.slice(0, 600) + "…" : s.text}</div>}
             </div>
           ) : (
@@ -313,20 +318,23 @@ function ratioText(a: number, b: number) {
 }
 
 function VerdictCard({ run, onLink }: { run: RunState; onLink: (to: "why" | "same" | "how") => void }) {
+  const t = useT();
   const v = run.verdict!;
+  const nm = (k: ArmKey) => t(ARM_INFO[k].name);
   const checked = v.checked !== false;
   const keys = run.pair;
   const ka = keys[0], kb = keys[keys.length - 1];
   const res = keys.map((k) => v.arms?.[k] ?? run.arms[k]!.result!);
   const two = keys.length === 2;
-  const tieText = v.tied && v.tied.length < keys.length ? `Tie: ${v.tied.map((k) => ARM_INFO[k].name).join(" and ")}` : "Tie";
-  const title = !checked ? "Answer not checked" :
-    v.winner === "tie" ? tieText : v.winner ? `${ARM_INFO[v.winner].name} ${v.winner === "direct" ? "win" : "wins"}` : "No winner";
+  const tieText = v.tied && v.tied.length < keys.length
+    ? t("Tie: {a} and {b}", { a: nm(v.tied[0]), b: nm(v.tied[v.tied.length - 1]) }) : t("Tie");
+  const title = !checked ? t("Answer not checked") :
+    v.winner === "tie" ? tieText : v.winner === "direct" ? t("Direct sources win") : v.winner ? t("{a} wins", { a: nm(v.winner) }) : t("No winner");
   const yes = (a: ArmResult) =>
-    !checked ? <span className="quiet">{a.answer ? "Not checked" : "No answer"}</span>
-      : a.correct ? <span className="ok">Yes</span>
-      : a.stale ? <span className="no stale" title="Right as of the nightly load, not now">Stale</span>
-      : <span className="no">{a.answer ? "No" : "No answer"}</span>;
+    !checked ? <span className="quiet">{a.answer ? t("Not checked") : t("No answer")}</span>
+      : a.correct ? <span className="ok">{t("Yes")}</span>
+      : a.stale ? <span className="no stale" title={t("Right as of the nightly load, not now")}>{t("Stale")}</span>
+      : <span className="no">{a.answer ? t("No") : t("No answer")}</span>;
   const win = (k: ArmKey) => (v.winner === k || v.tied?.includes(k) ? "win" : "");
   const first = res[0], last = res[res.length - 1];
   // With two agents, one ratio column; with three, a row of each agent's tokens over the last one's.
@@ -338,7 +346,7 @@ function VerdictCard({ run, onLink }: { run: RunState; onLink: (to: "why" | "sam
     ["Tool calls", res.map((r) => r.tool_calls), ratioText(first.tool_calls, last.tool_calls)],
   ];
   if (!two)
-    rows.splice(2, 0, [`Tokens ÷ ${ARM_INFO[kb].short}`, keys.map((k) => {
+    rows.splice(2, 0, [t("Tokens ÷ {b}", { b: t(ARM_INFO[kb].short) }), keys.map((k) => {
       const x = v.ratios?.[k]?.tokens;
       return x == null ? "" : `${x}x`;
     }), ""]);
@@ -346,9 +354,9 @@ function VerdictCard({ run, onLink }: { run: RunState; onLink: (to: "why" | "sam
     <section className="verdict" id="verdict">
       <h2>
         {title}
-        <span className={"tag" + (checked ? "" : " own")}>{checked ? "Prepared question, answer checked" : "Your own question"}</span>
-        {run.mode === "replay" && <span className="tag">Recorded {run.recordedAt?.slice(0, 10)}</span>}
-        {!run.comparable && <span className="tag">Development backend: tokens not comparable with Bedrock</span>}
+        <span className={"tag" + (checked ? "" : " own")}>{checked ? t("Prepared question, answer checked") : t("Your own question")}</span>
+        {run.mode === "replay" && <span className="tag">{t("Recorded {d}", { d: run.recordedAt?.slice(0, 10) ?? "" })}</span>}
+        {!run.comparable && <span className="tag">{t("Development backend: tokens not comparable with Bedrock")}</span>}
       </h2>
       <div className="why">{v.why}</div>
       <div className="tablewrap">
@@ -356,14 +364,14 @@ function VerdictCard({ run, onLink }: { run: RunState; onLink: (to: "why" | "sam
           <thead>
             <tr>
               <th></th>
-              {keys.map((k) => <th key={k}>{ARM_INFO[k].name}</th>)}
-              {two && <th className="num">Ratio ({ARM_INFO[ka].short} ÷ {ARM_INFO[kb].short})</th>}
+              {keys.map((k) => <th key={k}>{nm(k)}</th>)}
+              {two && <th className="num">{t("Ratio ({a} ÷ {b})", { a: t(ARM_INFO[ka].short), b: t(ARM_INFO[kb].short) })}</th>}
             </tr>
           </thead>
           <tbody>
             {rows.map(([label, cells, r]) => (
               <tr key={label}>
-                <td>{label}</td>
+                <td>{t(label)}</td>
                 {cells.map((c, i) => <td key={keys[i]} className={label === "Tokens" ? win(keys[i]) : ""}>{c}</td>)}
                 {two && <td className="num">{r}</td>}
               </tr>
@@ -373,17 +381,19 @@ function VerdictCard({ run, onLink }: { run: RunState; onLink: (to: "why" | "sam
       </div>
       {checked ? (
         <div className="ctx">
-          Expected answer: {v.expected}
-          {v.live ? <> (computed from the live sources during the run{v.live.at_load ? <>; as of the nightly load it was {v.live.at_load}</> : null})</> : null}. {v.rule}
+          {t("Expected answer: {x}", { x: v.expected })}
+          {v.live ? " " + (v.live.at_load
+            ? t("(computed from the live sources during the run; as of the nightly load it was {y})", { y: v.live.at_load })
+            : t("(computed from the live sources during the run)")) : ""}. {v.rule}
         </div>
       ) : (
         <div className="ctx">{v.rule}</div>
       )}
-      {v.context && <div className="ctx">Model: {run.modelLabel}. {v.context}</div>}
+      {v.context && <div className="ctx">{t("Model: {m}.", { m: run.modelLabel })} {v.context}</div>}
       <div className="vlinks">
-        <button type="button" className="linkbtn" onClick={() => onLink("why")}>Why the gap?</button>
-        <button type="button" className="linkbtn" onClick={() => onLink("same")}>See the same customer both ways</button>
-        <button type="button" className="linkbtn" onClick={() => onLink("how")}>How Tapstate does this</button>
+        <button type="button" className="linkbtn" onClick={() => onLink("why")}>{t("Why the gap?")}</button>
+        <button type="button" className="linkbtn" onClick={() => onLink("same")}>{t("See the same customer both ways")}</button>
+        <button type="button" className="linkbtn" onClick={() => onLink("how")}>{t("How Tapstate does this")}</button>
       </div>
     </section>
   );
@@ -429,8 +439,8 @@ function useTurnstile(siteKey: string | null | undefined) {
 
 /* ---------- the page ---------- */
 
-const backendText = (b?: string) =>
-  !b ? "" : b === "bedrock" ? "on AWS Bedrock" : b === "claude-code" ? "through Claude Code, for development" : `on the ${b} backend`;
+const backendText = (t: T, b?: string) =>
+  !b ? "" : b === "bedrock" ? t("on AWS Bedrock") : b === "claude-code" ? t("through Claude Code, for development") : t("on the {b} backend", { b });
 
 const REASON: Record<string, string> = {
   live_off: "Live runs are switched off right now.",
@@ -457,10 +467,21 @@ const customQuestion = (text: string): Question => ({
 });
 
 const pickerText = (t: string) => t.replace(/^Current time: \{now\}\.\s*/, "").replace("{today}", "today");
+
+/** A question as shown: translated, with a live question's clock ("Current time: …. ") kept as filled in. */
+function questionText(t: T, text: string): string {
+  const m = /^Current time: (.+?)\. (.*)$/s.exec(text);
+  if (!m) return t(text);
+  if (m[1] === "{now}") return t(pickerText(m[2]));
+  return t("Current time: {now}.", { now: m[1] }) + " " + t(pickerText(m[2]));
+}
 // The load time as the site's clock wrote it (Singapore time), not converted to the visitor's zone.
 const siteTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} SGT`;
 
 export default function Demo({ status, refreshStatus, tourKey }: { status: Status | null; refreshStatus: () => void; tourKey: number }) {
+  const t = useT();
+  const { lang } = useLang();
+  const reason = (r?: string | null) => (REASON[r ?? ""] ? t(REASON[r ?? ""]) : "");
   const [questions, setQuestions] = useState<Question[]>([]);
   const [models, setModels] = useState<Model[]>([]);
   const [model, setModel] = useState("");
@@ -556,6 +577,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         model,
         mode: as,
         arms: pair,
+        lang,
         turnstile_token: as === "live" ? bot.token ?? undefined : undefined,
       });
       if (as === "live") bot.reset();
@@ -600,78 +622,78 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
       <div className="mainpane">
         <section className="askbar" id="t-picker">
           <div className="askhead">
-            <h1 className="hello">Ask the bank's agents a question</h1>
+            <h1 className="hello">{t("Ask the bank's agents a question")}</h1>
             <div className="setwrap" ref={setRef}>
               <button type="button" className="setbtn" id="t-side" aria-haspopup="dialog" aria-expanded={showSet}
-                onClick={() => setShowSet((v) => !v)} title="Run settings">
+                onClick={() => setShowSet((v) => !v)} title={t("Run settings")}>
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.3 7.3 0 0 0-1.7-1L15 3.5h-4l-.3 2.5a7.3 7.3 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.3 7.3 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7.3 7.3 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z" /></svg>
-                <span className="setsum">{modelLabel} · {mode === "live" ? "Live" : "Replay"}{status ? ` · $${status.budget.left_usd.toFixed(2)} left` : ""}</span>
+                <span className="setsum">{modelLabel} · {mode === "live" ? t("Live") : t("Replay")}{status ? " · " + t("${n} left", { n: status.budget.left_usd.toFixed(2) }) : ""}</span>
               </button>
               {showSet && (
-                <div className="setpop" role="dialog" aria-label="Run settings">
+                <div className="setpop" role="dialog" aria-label={t("Run settings")}>
                   <div className="sidebox">
-                    <label className="slabel" htmlFor="model">Model (both agents)</label>
+                    <label className="slabel" htmlFor="model">{t("Model (both agents)")}</label>
                     <select id="model" className="modelpick" value={model} onChange={(e) => setModel(e.target.value)} disabled={running}>
                       {["good", "weak"].map((k) => {
                         const ms = models.filter((m) => m.tool_use === k);
                         if (!ms.length) return null;
                         return (
-                          <optgroup key={k} label={k === "good" ? "Good at tool use" : "Weaker at tool use (may not finish)"}>
+                          <optgroup key={k} label={k === "good" ? t("Good at tool use") : t("Weaker at tool use (may not finish)")}>
                             {ms.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
                           </optgroup>
                         );
                       })}
                     </select>
-                    {modelNote && <div className="snote">{modelNote}</div>}
+                    {modelNote && <div className="snote">{t(modelNote)}</div>}
                   </div>
                   <div className="sidebox">
-                    <label className="slabel" htmlFor="pair">Agents to compare</label>
+                    <label className="slabel" htmlFor="pair">{t("Agents to compare")}</label>
                     <select id="pair" className="modelpick" value={pairKey(pair)} disabled={running}
                       onChange={(e) => { setPair(PAIRS.find((p) => pairKey(p.pair) === e.target.value)!.pair); setPairTouched(true); }}>
-                      {PAIRS.map((p) => <option key={pairKey(p.pair)} value={pairKey(p.pair)}>{p.label}</option>)}
+                      {PAIRS.map((p) => <option key={pairKey(p.pair)} value={pairKey(p.pair)}>{t(p.label)}</option>)}
                     </select>
-                    <div className="snote">{PAIRS.find((p) => pairKey(p.pair) === pairKey(pair))?.note}</div>
+                    <div className="snote">{t(PAIRS.find((p) => pairKey(p.pair) === pairKey(pair))?.note ?? "")}</div>
                   </div>
                   <div className="sidebox">
-                    <div className="slabel">Run mode</div>
-                    <div className="moderow" role="radiogroup" aria-label="Run mode">
-                      <label className={liveOk ? "" : "dis"} title={liveOk ? "Run both agents now" : REASON[status?.reason ?? ""] ?? ""}>
+                    <div className="slabel">{t("Run mode")}</div>
+                    <div className="moderow" role="radiogroup" aria-label={t("Run mode")}>
+                      <label className={liveOk ? "" : "dis"} title={liveOk ? t("Run both agents now") : reason(status?.reason)}>
                         <input type="radio" name="mode" checked={mode === "live"} disabled={!liveOk}
                           onChange={() => { setMode("live"); setModeTouched(true); }} />
-                        Live
+                        {t("Live")}
                       </label>
                       {hasReplays && (
-                        <label title="Play a recorded run of this question">
+                        <label title={t("Play a recorded run of this question")}>
                           <input type="radio" name="mode" checked={mode === "replay"}
                             onChange={() => { setMode("replay"); setModeTouched(true); }} />
-                          Instant replay
+                          {t("Instant replay")}
                         </label>
                       )}
                     </div>
                     {mode === "live" && status && !liveOk && (
                       <div className="snote">
-                        {REASON[status.reason ?? ""] ?? "Live runs are not available."}{" "}
-                        {hasReplays ? "Replays still work." : "There are no recordings yet."}
+                        {reason(status.reason) || t("Live runs are not available.")}{" "}
+                        {hasReplays ? t("Replays still work.") : t("There are no recordings yet.")}
                       </div>
                     )}
-                    {mode === "replay" && replayFor && <div className="snote">Plays a run recorded on {replayFor.recorded_at.slice(0, 10)} with {replayFor.model_label}.</div>}
-                    {mode === "replay" && q && !replayFor && <div className="snote">No recording of this question yet.</div>}
+                    {mode === "replay" && replayFor && <div className="snote">{t("Plays a run recorded on {d} with {m}.", { d: replayFor.recorded_at.slice(0, 10), m: replayFor.model_label })}</div>}
+                    {mode === "replay" && q && !replayFor && <div className="snote">{t("No recording of this question yet.")}</div>}
                   </div>
                   {status && (
                     <div className="sidebox">
-                      <div className="slabel">Today</div>
+                      <div className="slabel">{t("Today")}</div>
                       <div className="snote">
-                        ${status.budget.left_usd.toFixed(2)} of ${status.budget.daily_usd.toFixed(0)} live budget left<br />
-                        {status.visitor.runs_left} of {status.visitor.per_day} live runs left for you
+                        {t("${a} of ${b} live budget left", { a: status.budget.left_usd.toFixed(2), b: status.budget.daily_usd.toFixed(0) })}<br />
+                        {t("{a} of {b} live runs left for you", { a: status.visitor.runs_left, b: status.visitor.per_day })}
                       </div>
                     </div>
                   )}
-                  <button type="button" className="setdone" onClick={() => setShowSet(false)}>Done</button>
+                  <button type="button" className="setdone" onClick={() => setShowSet(false)}>{t("Done")}</button>
                 </div>
               )}
             </div>
           </div>
-          {loadError && <div className="notice">{loadError}</div>}
+          {loadError && <div className="notice">{t(loadError)}</div>}
           <form
             className="askrow"
             onSubmit={(e) => {
@@ -679,7 +701,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
               if (canSend) begin(effMode);
             }}
           >
-            <select className="qpick" aria-label="Question" value={sel} disabled={running}
+            <select className="qpick" aria-label={t("Question")} value={sel} disabled={running}
               onChange={(e) => {
                 setSel(e.target.value);
                 setNotice(null);
@@ -692,34 +714,33 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                 const qs = questions.filter((x) => groupOf(x) === g);
                 if (!qs.length) return null;
                 return (
-                  <optgroup key={g} label={GROUP_LABELS[g]?.long ?? g}>
-                    {qs.map((x) => <option key={x.id} value={x.id}>{pickerText(x.text)}</option>)}
+                  <optgroup key={g} label={t(GROUP_LABELS[g]?.long ?? g)}>
+                    {qs.map((x) => <option key={x.id} value={x.id}>{t(pickerText(x.text))}</option>)}
                   </optgroup>
                 );
               })}
               {customOn && (
-                <optgroup label="Your own question (not checked)">
-                  <option value={CUSTOM}>Write your own question…</option>
+                <optgroup label={t("Your own question (not checked)")}>
+                  <option value={CUSTOM}>{t("Write your own question…")}</option>
                 </optgroup>
               )}
             </select>
             <button className="sendbtn" id="t-send" type="submit" disabled={!canSend}>
-              {effMode === "replay" ? "Play recorded run" : "Send to Chat Agent"}
+              {effMode === "replay" ? t("Play recorded run") : t("Send to Chat Agent")}
             </button>
           </form>
           {isCustom && (
             <div className="ownq">
-              <textarea aria-label="Your question" rows={3} maxLength={ownMax + 50} value={own} disabled={running}
-                placeholder="For example: Which branch has the most customers with a frozen card?"
+              <textarea aria-label={t("Your question")} rows={3} maxLength={ownMax + 50} value={own} disabled={running}
+                placeholder={t("For example: Which branch has the most customers with a frozen card?")}
                 onChange={(e) => { setOwn(e.target.value); setNotice(null); }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (canSend) begin("live"); }
                 }} />
               <div className="ownmeta">
                 <span>
-                  <b>Not checked.</b> Your own question has no expected answer, so no agent wins: the verdict compares
-                  tokens, time and turns, and says whether the answers agree. Ask about the bank's data; the agents can
-                  only read it.
+                  <Rich s={t("<b>Not checked.</b> Your own question has no expected answer, so no agent wins: the verdict compares tokens, time and turns, and says whether the answers agree. Ask about the bank's data; the agents can only read it.")} />
+                  {lang !== "en" && " " + t("The agents work in English; a question in another language is sent to them as you wrote it.")}
                 </span>
                 <span className={ownText.length > ownMax ? "over" : "quiet"}>{ownText.length}/{ownMax}</span>
               </div>
@@ -728,25 +749,25 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           {bot.needed && effMode === "live" && <div className="ts" ref={bot.ref} />}
           {q && !isCustom && (
             <div className="whyline">
-              <b>Why this one?</b> {q.why} Systems it needs: {q.systems.map(sysLabel).join(", ")}.
+              <b>{t("Why this one?")}</b> {t(q.why)} {t("Systems it needs: {s}.", { s: q.systems.map((x) => t(sysLabel(x))).join(t(", ")) })}
             </div>
           )}
           {notice && (
             <div className="notice">
               {notice.text}{" "}
               {notice.replay
-                ? <button type="button" className="linkbtn" onClick={() => begin("replay")}>Watch the recording instead</button>
-                : !isCustom && <span className="quiet">There is no recording of this question yet.</span>}
+                ? <button type="button" className="linkbtn" onClick={() => begin("replay")}>{t("Watch the recording instead")}</button>
+                : !isCustom && <span className="quiet">{t("There is no recording of this question yet.")}</span>}
             </div>
           )}
         </section>
 
         {three && (
-          <div className="agenttabs" role="tablist" aria-label="Agents">
+          <div className="agenttabs" role="tablist" aria-label={t("Agents")}>
             {shown.map((k, i) => (
               <button key={k} type="button" role="tab" aria-selected={i === tab} className={i === tab ? "on" : ""}
                 style={{ ["--c" as string]: ARM_INFO[k].color }} onClick={() => setTab(i)}>
-                <span className="capdot" />{TAB_NAME[k]}
+                <span className="capdot" />{t(TAB_NAME[k])}
                 {run?.arms[k]?.result && <span className="tabtok">{fmt(run.arms[k]!.result!.tokens.total)}</span>}
               </button>
             ))}
@@ -762,33 +783,30 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
 
         <div className="runnote">
           <div className="snote">
-            Same model ({run?.modelLabel ?? modelLabel} {backendText(run?.backend ?? status?.backend)}), same prompt and tools. Only the data differs.
+            {t("Same model ({m}), same prompt and tools. Only the data differs.", { m: `${run?.modelLabel ?? modelLabel} ${backendText(t, run?.backend ?? status?.backend)}`.trim() })}
           </div>
           {!status?.freshness?.live && (
             <div className="snote">
-              The sources are not changing right now, so every agent reads the same data, and the nightly warehouse matches the
-              others.
+              {t("The sources are not changing right now, so every agent reads the same data, and the nightly warehouse matches the others.")}
             </div>
           )}
           {status?.freshness?.live && (
             <div className="snote">
-              All agents read the same live data. The sources change all day; the warehouse was last loaded
-              {status.freshness.warehouse_loaded_at ? ` at ${siteTime(status.freshness.warehouse_loaded_at)}` : " at 00:00"}.
-              Expected answers are computed from the sources while the run happens.
+              {t("All agents read the same live data. The sources change all day; the warehouse was last loaded at {at}. Expected answers are computed from the sources while the run happens.", { at: status.freshness.warehouse_loaded_at ? siteTime(status.freshness.warehouse_loaded_at) : "00:00" })}
             </div>
           )}
         </div>
-        {run?.error && <div className="notice">The run stopped: {run.error}</div>}
+        {run?.error && <div className="notice">{t("The run stopped: {e}", { e: run.error })}</div>}
         {run?.verdict && <VerdictCard run={run} onLink={link} />}
         {run?.verdict && <WhyGap arms={run.pair.filter((k) => run.arms[k]).map((k) => exArm(k, run.arms[k]!))} onShow={showHot} />}
         {run?.verdict && (
           <>
             <details className="explain" id="same-customer" open={sameOpen} onToggle={(e) => setSameOpen((e.target as HTMLDetailsElement).open)}>
-              <summary>The same customer, both ways</summary>
+              <summary>{t("The same customer, both ways")}</summary>
               {sameOpen && <SameCustomer />}
             </details>
             <details className="explain" id="how-tapstate" open={howOpen} onToggle={(e) => setHowOpen((e.target as HTMLDetailsElement).open)}>
-              <summary>How Tapstate does this</summary>
+              <summary>{t("How Tapstate does this")}</summary>
               <HowTapstate />
             </details>
           </>

@@ -137,7 +137,7 @@ export const api = {
   status: (model?: string) => get<Status>("/api/status" + (model ? `?model=${encodeURIComponent(model)}` : "")),
   replays: () => get<{ replays: ReplaySummary[] }>("/api/replays"),
   data: () => get<Catalog>("/api/data"),
-  async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string; text?: string }) {
+  async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string; text?: string; lang?: string }) {
     const r = await fetch("/api/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },

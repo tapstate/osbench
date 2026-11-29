@@ -32,6 +32,7 @@ class Run:
     mode: str = "live"            # live | replay
     arms: tuple = ARMS
     text: str = ""                # the question as sent, with the site's clock filled in
+    lang: str = "en"              # the visitor's page language, for the verdict's text (i18n.py)
     started: float = field(default_factory=time.time)
     events: list[dict] = field(default_factory=list)
     done: bool = False
@@ -106,19 +107,19 @@ class RunManager:
 
     def start(self, question_id: str, model: str, run_id: str | None = None,
               on_done: Callable[[Run], Awaitable[None] | None] | None = None, arms=None,
-              question: Question | None = None) -> Run:
+              question: Question | None = None, lang: str = "en") -> Run:
         """question: a visitor's own question (custom.question), instead of a prepared one by id."""
         q = question or self.domain.questions[question_id]
         run = Run(id=run_id or self.new_id(), question=q, model=model, backend=self.backend.name,
-                  comparable=self.backend.comparable, arms=self.pair(arms, q), text=q.text)
+                  comparable=self.backend.comparable, arms=self.pair(arms, q), text=q.text, lang=lang)
         self.runs[run.id] = run
         run.task = asyncio.create_task(self._execute(run, on_done))
         return run
 
-    def start_replay(self, rec: Recording, speed: float = 1.0) -> Run:
+    def start_replay(self, rec: Recording, speed: float = 1.0, lang: str = "en") -> Run:
         q = self.domain.questions[rec.question_id]
         run = Run(id=self.new_id(), question=q, model=rec.model, backend=rec.backend, comparable=rec.comparable,
-                  mode="replay", arms=tuple(rec.pair), text=q.text)
+                  mode="replay", arms=tuple(rec.pair), text=q.text, lang=lang)
         self.runs[run.id] = run
 
         async def go():
