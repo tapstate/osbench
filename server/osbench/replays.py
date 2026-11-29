@@ -32,12 +32,17 @@ class Recording:
     events: list[dict]
     result: dict
 
+    @property
+    def pair(self) -> tuple:
+        """The two agents of the recording, in page order."""
+        return tuple(self.result.get("arms", {})) or ("direct", "tapstate")
+
     def summary(self) -> dict:
         arms = self.result.get("arms", {})
         v = self.result.get("verdict", {})
         return {"id": self.path.stem, "question_id": self.question_id, "model": self.model,
                 "model_label": self.model_label, "backend": self.backend, "comparable": self.comparable,
-                "recorded_at": self.recorded_at, "winner": v.get("winner"), "token_ratio": v.get("token_ratio"),
+                "recorded_at": self.recorded_at, "arms": list(self.pair), "winner": v.get("winner"), "token_ratio": v.get("token_ratio"),
                 "tokens": {k: a.get("tokens", {}).get("total") for k, a in arms.items()},
                 "correct": {k: a.get("correct") for k, a in arms.items()}}
 
@@ -46,8 +51,10 @@ def safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s)
 
 
-def file_name(question_id: str, model: str) -> str:
-    return f"{safe_name(question_id)}__{safe_name(model)}.json"
+def file_name(question_id: str, model: str, pair: tuple = ("direct", "tapstate")) -> str:
+    # The Phase 1 pair keeps its original names; any other pair is named after its two agents.
+    extra = "" if tuple(pair) == ("direct", "tapstate") else f"__{pair[0]}-{pair[1]}"
+    return f"{safe_name(question_id)}__{safe_name(model)}{extra}.json"
 
 
 class ReplayLibrary:
@@ -70,9 +77,11 @@ class ReplayLibrary:
     def list(self) -> list[dict]:
         return [r.summary() for r in self.items.values()]
 
-    def find(self, question_id: str, model: str | None = None) -> Recording | None:
-        """The recording of this question with this model, else the newest one of the question."""
-        same = [r for r in self.items.values() if r.question_id == question_id]
+    def find(self, question_id: str, model: str | None = None, pair=None) -> Recording | None:
+        """The recording of this question with this model, else the newest one of the question; only
+        recordings of the same two agents when `pair` is given."""
+        same = [r for r in self.items.values() if r.question_id == question_id
+                and (pair is None or r.pair == tuple(pair))]
         if not same:
             return None
         exact = [r for r in same if r.model == model]
@@ -87,7 +96,7 @@ class ReplayLibrary:
         events = [{**e, "t": round(e["t"] - start, 2)} for e in events]
         out = {"question_id": run.question.id, "model": run.model, "model_label": model_label, "backend": run.backend,
                "comparable": run.comparable, "recorded_at": run.started_iso, "events": events, "result": run.result}
-        path = directory / file_name(run.question.id, run.model)
+        path = directory / file_name(run.question.id, run.model, run.arms)
         path.write_text(json.dumps(out, indent=1, default=str))
         return path
 

@@ -1,9 +1,11 @@
-You are working with six databases to solve this query. They are the operational systems of one retail bank in India. Amounts are in Indian rupees (INR).
+You are working with six databases to solve this query. They are the operational systems of one retail bank in India. Amounts are in Indian rupees (INR). Dates are stored as ISO-8601 text (YYYY-MM-DD).
+The systems are live: new transactions, card freezes, mandate changes, loan repayments and other changes appear in them as soon as they are made.
+Each database is a separate PostgreSQL schema reached through its own connection; a query on one database cannot read another's tables.
 
 Here are the descriptions of these six databases:
 
 1. core_banking
-   - This database is stored in a PostgreSQL database and is the bank's core banking system: customers, their deposit accounts, account transactions, cheques, and fixed and recurring deposits.
+   - This database is stored in PostgreSQL and is the bank's core banking system: customers, their deposit accounts, account transactions, cheques, and fixed and recurring deposits.
    - This database consists of six tables:
      - customers: Bank customers
        - Fields: customer_id, name, age, gender, senior_citizen, kyc_status, monthly_income, comm_line1, comm_line2, comm_city, comm_state, comm_pincode, perm_line1, perm_line2, perm_city, perm_state, perm_pincode (comm_ = communication address, perm_ = permanent address)
@@ -19,7 +21,7 @@ Here are the descriptions of these six databases:
        - Fields: deposit_id, payout_account, kind, principal, rate, tenure_months, start_date, maturity_date, maturity_amount, payout_type, maturity_instruction, status, nominee_name, nominee_relationship, monthly_installment, installments_paid, total_deposited, source_account
 
 2. cards
-   - This database is stored in a SQLite database and is the bank's card management system.
+   - This database is stored in PostgreSQL and is the bank's card management system.
    - This database consists of two tables:
      - cards: Debit and credit cards
        - Fields: card_id, account_no, card_type, network, status, credit_limit, available_limit
@@ -27,21 +29,21 @@ Here are the descriptions of these six databases:
        - Fields: card_id, account_no, channel, region, enabled, daily_limit
 
 3. lending
-   - This database is stored in a DuckDB database and is the bank's loan management system.
+   - This database is stored in PostgreSQL and is the bank's loan management system.
    - This database consists of one table:
      - loans: Home, personal and gold loans
        - Fields: loan_id, borrower_ref, loan_type, outstanding, rate, emi, remaining_tenure_months, next_due_date, status
 
 4. payments
-   - This database is stored in a SQLite database and is the bank's payments hub.
+   - This database is stored in PostgreSQL and is the bank's payments hub.
    - This database consists of one table:
      - mandates: Standing payment mandates (UPI autopay, NACH and similar) that debit an account
        - Fields: mandate_id, debit_account, payee, amount, frequency, next_debit_date, status, mandate_type
 
 5. crm
-   - This database is stored in a MongoDB database and is the bank's customer relationship management system.
-   - This database consists of three collections:
-     - customers: Customer relationship data
+   - This database is stored in PostgreSQL and is the bank's customer relationship management system.
+   - This database consists of three tables:
+     - crm_customers: Customer relationship data
        - Fields: _id, segment, profession, sector, employer, marital_status, email, phone
      - service_requests: Service requests raised by customers
        - Fields: _id, request_id, category, description, related_transaction_id, account_id, status, priority, created_at, eta
@@ -49,7 +51,7 @@ Here are the descriptions of these six databases:
        - Fields: _id, customer, offer_id, type, title, detail, indicative
 
 6. insurance
-   - This database is stored in a DuckDB database and is the feed of insurance policies the bank distributes for its partner insurers.
+   - This database is stored in PostgreSQL and is the feed of insurance policies the bank distributes for its partner insurers.
    - This database consists of one table:
      - policies: Insurance policies held by bank customers
        - Fields: policy_id, policyholder_ref, policy_name, insurer, sum_assured, premium, frequency, status, next_premium_date, nominee_name, nominee_relationship

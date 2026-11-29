@@ -24,7 +24,11 @@ For work on the pages, run `npm run dev` in `web/` as well: it serves them on :5
 | `OSB_DEV_MODEL` | model for the `claude-code` backend, default `opus` |
 | `OSB_SANDBOX` | `docker` (default: no network, 1 CPU, 512 MB, 30 s per call) or `local` (tests only) |
 | `OSB_SANDBOX_IMAGE` | Python image for the sandbox, default `python-data:3.12` (built by agent-state-bench's `stack/python-data.Dockerfile`) |
-| `OSB_PG_DSN`, `OSB_MONGO_URI`, `OSB_BANK_DIR` | where the bank's source systems and the Tapstate view live (see `data/bank/arms.yaml`); use read-only users |
+| `OSB_BANKSRC_URL`, `OSB_BANKSRC_PASSWORD` | banksrc, the six source systems as Postgres schemas; the direct agent connects to each as its own read-only role (`deploy/banksrc-roles.sql`) |
+| `OSB_MONGO_URI` | MongoDB with the Tapstate view (`views.bank_customer`) and the nightly warehouse (`bank_warehouse`), read-only user |
+| `OSB_ORACLE_DSN` | the live checker's role on banksrc; when set, questions with a live answer are checked against the sources at run time |
+| `OSB_WAREHOUSE_ANSWERS` | the answers as of the nightly load, written by the generator, so the verdict can mark stale answers |
+| `OSB_SITE_TZ` | the site's clock for "today" and the 00:00 reset, default `Asia/Kolkata` |
 | `AWS_REGION` | Bedrock region, default `us-east-1` (the demo account uses `ap-southeast-1`) |
 | `OSB_DAILY_BUDGET_USD` | live-run budget per UTC day, default `30` |
 | `OSB_RUNS_PER_VISITOR` | live runs per visitor per day, default `5` (one at a time) |
@@ -38,7 +42,7 @@ For work on the pages, run `npm run dev` in `web/` as well: it serves them on :5
 
 The bank data itself is not in this repository. Build it with
 [agent-state-bench](https://github.com/tapstate/agent-state-bench)'s banking project, which splits it
-into six systems and builds the Tapstate view.
+into six systems, loads them into banksrc (`dab/load_bank_to_postgres.py`) and builds the Tapstate view.
 
 ## API
 
@@ -48,7 +52,8 @@ into six systems and builds the Tapstate view.
 | `GET /api/questions` | the prepared questions, without expected answers |
 | `GET /api/replays` | the recordings available for instant replay |
 | `GET /api/models` | the model picker for the active backend |
-| `POST /api/runs` `{"question_id", "model", "mode", "turnstile_token"}` | starts a comparison (`mode` is `live` or `replay`), returns `{"id", "mode"}`; a refused live run answers 429/503 with `{"code", "message", "replay"}` |
+| `GET /api/arms` | the agents a run can compare (direct, tapstate, warehouse) and the default pair |
+| `POST /api/runs` `{"question_id", "model", "mode", "arms", "turnstile_token"}` | starts a comparison (`mode` is `live` or `replay`), returns `{"id", "mode"}`; a refused live run answers 429/503 with `{"code", "message", "replay"}` |
 | `GET /api/runs/{id}/events` | SSE: `queued`, `started`, then per agent `turn`, `tool` (system, query, rows, characters added to context) and `done`, then `verdict` |
 | `GET /api/runs/{id}` | state and result |
 
@@ -80,10 +85,41 @@ writes one recording per question and model to `data/bank/replays/`. Recordings 
 so a replay shows the same steps, tokens and verdict, with long pauses shortened. Commit the files
 to publish them.
 
+## The agents and the live data
+
+A run compares two of three agents (`arms` in the request, default direct and Tapstate):
+
+| Agent | Reads |
+| --- | --- |
+| `direct` | banksrc's six schemas, one read-only role per system, each seeing only its own schema |
+| `tapstate` | Tapstate's view, one document per customer, kept current from banksrc by change capture |
+| `warehouse` | the same view copied once a night at 00:00 into `bank_warehouse.customer`, with `_meta.loaded_at` |
+
+The change generator (`scripts/generate.py`, `osbench/generator.py`) writes business events into
+banksrc all day and runs the nightly job at 00:00 site time: reset banksrc to its baseline, wait
+until Tapstate's view matches the sources, copy the view into the warehouse, and record each live
+question's answer as of the load. Set it up once:
+
+```sh
+psql -d banksrc -v ro_password="'...'" -v oracle_password="'...'" -f ../deploy/banksrc-roles.sql
+OSB_ORACLE_DSN=... python scripts/check_live.py     # live queries give the published answers
+OSB_GENERATOR_DSN=... python scripts/generate.py --save-baseline
+OSB_GENERATOR_DSN=... python scripts/generate.py --dry-run 50   # rolled back
+OSB_GENERATOR_DSN=... OSB_VIEW_URI=... python scripts/generate.py   # the service
+```
+
+Questions with a `live` block (`data/bank/live.json`) have their expected answer computed from
+banksrc when the run starts and every two seconds until both agents finish; any value seen counts
+(`osbench/live.py`). The freshness questions there are about today's changes, so the warehouse
+cannot answer them. Customers that single-customer questions are about are never changed by the
+generator, so those questions keep their fixed answers.
+
+`tests/test_live.py` covers the generator, the reset, the roles and live answers on a synthetic
+banksrc; set `OSB_TEST_PG_DSN` to a Postgres the tests may create databases on.
+
 ## Not in this step
 
-The change generator and checking answers against live data (expected answers are fixed for now),
-and the deployment.
+The deployment.
 
 ## Differences from the recorded runs
 

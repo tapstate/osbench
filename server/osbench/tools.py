@@ -82,7 +82,9 @@ class Databases:
                 self._open[name] = conn
             elif t == "postgres":
                 import psycopg
-                conn = psycopg.connect(c["dsn"], autocommit=True)
+                import psycopg.sql
+                auth = {k: c[k] for k in ("user", "password") if c.get(k)}
+                conn = psycopg.connect(c["dsn"], autocommit=True, **auth)
                 if conn.execute("SELECT current_setting('is_superuser')").fetchone()[0] == "on" and \
                         os.environ.get("OSB_ALLOW_PG_SUPERUSER") != "1":
                     conn.close()
@@ -92,6 +94,10 @@ class Databases:
                                           "OSB_ALLOW_PG_SUPERUSER=1 on a private test machine")
                 conn.execute("SET default_transaction_read_only = on")
                 conn.execute("SET statement_timeout = '20s'")
+                if c.get("schema"):
+                    # One source system per schema of banksrc. The role itself only reaches its own
+                    # schema (deploy/banksrc-roles.sql); this makes its tables the unqualified names.
+                    conn.execute(psycopg.sql.SQL("SET search_path TO {}").format(psycopg.sql.Identifier(c["schema"])))
                 self._open[name] = conn
             elif t == "mongo":
                 from pymongo import MongoClient
@@ -138,7 +144,7 @@ class Databases:
         if t == "duckdb":
             return [r[0] for r in conn.execute("SELECT table_name FROM information_schema.tables ORDER BY 1").fetchall()]
         with conn.cursor() as cur:
-            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")
+            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY 1")
             return [r[0] for r in cur.fetchall()]
 
     def close(self):

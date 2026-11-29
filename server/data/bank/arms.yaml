@@ -1,19 +1,36 @@
-# The two agents of the bank demo. Connection settings come from the environment, so the same
-# file works on a laptop and on the demo VM. ${VAR:-default} is expanded when the file is loaded.
+# The agents of the bank demo; a run compares two of them (`pair` unless the visitor picks others).
+# Connection settings come from the environment, so the same file works on a laptop and on the demo
+# VM. ${VAR:-default} is expanded when the file is loaded.
+#
+# All three read the same live data. The change generator writes into banksrc, one Postgres
+# database with one schema per source system, and Tapstate captures its changes from there:
+#   direct     banksrc itself; each system connects as its own role that reaches only its own schema
+#              (deploy/banksrc-roles.sql), so the six systems stay separate, each with its own key format
+#   tapstate   Tapstate's view, one document per customer, kept current from banksrc by change capture
+#   warehouse  a copy of that view made once a night at 00:00 site time (scripts/nightly.py)
 domain: bank
+pair: [direct, tapstate]
 arms:
   direct:
     label: Direct sources
+    reads: The six source systems, each with its own key format
     description_file: descriptions/direct.txt
     databases:
-      core_banking: {type: postgres, dsn: "${OSB_PG_DSN:-postgresql://osbench_ro:secret@127.0.0.1:55432/bank_cbs}"}
-      cards:        {type: sqlite,   path: "${OSB_BANK_DIR:-./bank-data}/cards.db"}
-      lending:      {type: duckdb,   path: "${OSB_BANK_DIR:-./bank-data}/lending.duckdb"}
-      payments:     {type: sqlite,   path: "${OSB_BANK_DIR:-./bank-data}/payments.db"}
-      crm:          {type: mongo,    uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: bank_crm}
-      insurance:    {type: duckdb,   path: "${OSB_BANK_DIR:-./bank-data}/insurance.duckdb"}
+      core_banking: {type: postgres, dsn: "${OSB_BANKSRC_URL:-postgresql://127.0.0.1:55432/banksrc}", user: osb_cbs,       password: "${OSB_BANKSRC_PASSWORD:-}", schema: cbs}
+      cards:        {type: postgres, dsn: "${OSB_BANKSRC_URL:-postgresql://127.0.0.1:55432/banksrc}", user: osb_cards,     password: "${OSB_BANKSRC_PASSWORD:-}", schema: cards}
+      lending:      {type: postgres, dsn: "${OSB_BANKSRC_URL:-postgresql://127.0.0.1:55432/banksrc}", user: osb_lending,   password: "${OSB_BANKSRC_PASSWORD:-}", schema: lending}
+      payments:     {type: postgres, dsn: "${OSB_BANKSRC_URL:-postgresql://127.0.0.1:55432/banksrc}", user: osb_payments,  password: "${OSB_BANKSRC_PASSWORD:-}", schema: payments}
+      crm:          {type: postgres, dsn: "${OSB_BANKSRC_URL:-postgresql://127.0.0.1:55432/banksrc}", user: osb_crm,       password: "${OSB_BANKSRC_PASSWORD:-}", schema: crm}
+      insurance:    {type: postgres, dsn: "${OSB_BANKSRC_URL:-postgresql://127.0.0.1:55432/banksrc}", user: osb_insurance, password: "${OSB_BANKSRC_PASSWORD:-}", schema: insurance}
   tapstate:
     label: Tapstate
+    reads: One document per customer, kept current by change capture
     description_file: descriptions/tapstate.txt
     databases:
-      bank_state:   {type: mongo,    uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: views, collection_alias: {customer: bank_customer}}
+      bank_state:   {type: mongo, uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: views, collection_alias: {customer: bank_customer}}
+  warehouse:
+    label: Nightly warehouse
+    reads: The same documents, copied once a night at 00:00
+    description_file: descriptions/warehouse.txt
+    databases:
+      bank_warehouse: {type: mongo, uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: bank_warehouse}

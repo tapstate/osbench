@@ -11,14 +11,18 @@ export default function Methods() {
         access was close to consolidated. The demo shows ties as ties.
       </div>
 
-      <h2>The two setups</h2>
+      <h2>The three setups</h2>
+      <p>Each run compares two of them; the default is direct sources against Tapstate.</p>
       <table>
-        <thead><tr><th></th><th>Direct sources</th><th>Tapstate</th></tr></thead>
+        <thead><tr><th></th><th>Direct sources</th><th>Tapstate</th><th>Nightly warehouse</th></tr></thead>
         <tbody>
-          <tr><td>Data</td><td>Six databases (Postgres, SQLite, DuckDB, MongoDB), each writing customer and account keys in its own format</td>
-            <td>One MongoDB collection with one document per customer, built and kept current from the same six sources by change data capture</td></tr>
-          <tr><td>Description given to the agent</td><td>Each source's tables, no join hints</td><td>The collection's fields and guarantees, no per-question hints</td></tr>
-          <tr><td>Same in both</td><td colSpan={2}>Model (the one you pick, on AWS Bedrock), system prompt, tools (query a database, list tables, run
+          <tr><td>Data</td><td>Six live source systems, each in its own Postgres schema behind its own read-only login, so a query
+            on one cannot read another, and each writing customer and account keys in its own format</td>
+            <td>One MongoDB collection with one document per customer, built and kept current from the same six sources by change data capture</td>
+            <td>The same documents, copied once a night at 00:00 India time; nothing from today</td></tr>
+          <tr><td>Description given to the agent</td><td>Each source's tables, no join hints</td><td>The collection's fields and guarantees, no per-question hints</td>
+            <td>As for Tapstate, and that it is loaded nightly, with the load time in a <code>_meta</code> collection</td></tr>
+          <tr><td>Same in all</td><td colSpan={3}>Model (the one you pick, on AWS Bedrock), system prompt, tools (query a database, list tables, run
             Python, submit an answer), and limits of 20 turns, 200,000 tokens or 120 seconds per agent</td></tr>
         </tbody>
       </table>
@@ -42,12 +46,19 @@ export default function Methods() {
         recordings.
       </p>
 
-      <h2>Fixed data, for now</h2>
+      <h2>Live data</h2>
       <p>
-        Both agents read the same fixed snapshot of the bank. Tapstate's copy is built from the six systems by change data
-        capture, and it matches them, so with two agents, live source changes would not change who is right or the token gap.
-        Live changes matter once a third agent reads a nightly warehouse, because that is when stale answers appear. A
-        generator of business events (transactions, card freezes, mandate changes, loan payments) arrives with that agent.
+        A generator writes business events into the six source systems all day: debits and credits, card freezes and
+        unfreezes, mandates paused, resumed and executed, loan EMIs, insurance premiums, service requests and segment changes.
+        Every event follows the sources' own rules, so a debit never takes a balance below zero. Tapstate picks each change up
+        by change data capture; the header shows how far behind it is. At 00:00 India time the sources reset to the published
+        data, and the warehouse is loaded from that state.
+      </p>
+      <p>
+        Because the data moves, expected answers are computed from the sources when a run starts, and again every two seconds
+        until both agents finish. An answer is correct if it matches any of those values, and the verdict says when the data
+        moved during the run. A wrong answer that was right as of the nightly load is marked stale. The customers that
+        single-customer questions are about are never changed, so those questions keep their published answers.
       </p>
 
       <h2>Live runs and recordings</h2>

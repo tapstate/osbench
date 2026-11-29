@@ -3,14 +3,17 @@ import {
   api,
   ArmKey,
   ArmResult,
+  DEFAULT_PAIR,
   fmt,
   follow,
   GROUP_LABELS,
   Model,
+  Pair,
   Question,
   Refusal,
   ReplaySummary,
   RunEvent,
+  samePair,
   Status,
   sysLabel,
   Verdict,
@@ -36,7 +39,8 @@ type RunState = {
   recordedAt?: string;
   comparable: boolean;
   backend: string;
-  arms: Record<ArmKey, ArmState>;
+  pair: Pair;
+  arms: Partial<Record<ArmKey, ArmState>>;
   verdict: (Verdict & { arms?: Record<ArmKey, ArmResult> }) | null;
   error: string | null;
 };
@@ -52,13 +56,17 @@ function apply(run: RunState, e: RunEvent): RunState {
     r.startedAt = Date.now();
     r.comparable = e.comparable as boolean;
     r.backend = (e.backend as string) || r.backend;
+    // A live question's text carries the site's clock, filled in when the run starts.
+    const sq = e.question as Question | undefined;
+    if (sq?.text) r.question = { ...r.question, text: sq.text };
     if (e.mode === "replay") {
       r.recordedAt = e.recorded_at as string;
       r.modelLabel = (e.recorded_model_label as string) || r.modelLabel;
     }
   }
   if (e.arm) {
-    const a = { ...r.arms[e.arm], steps: [...r.arms[e.arm].steps] };
+    const prev = r.arms[e.arm] ?? emptyArm();
+    const a = { ...prev, steps: [...prev.steps] };
     if (e.type === "turn") {
       const total = (e.tokens as { total: number }).total;
       const own = (e.turn_tokens as { total: number } | undefined)?.total ?? total - a.tokens;
@@ -84,15 +92,17 @@ function apply(run: RunState, e: RunEvent): RunState {
   return r;
 }
 
-/* ---------- the two agents ---------- */
+/* ---------- the agents ---------- */
 
-const ARM_INFO: Record<ArmKey, { caption: string; desc: string; color: string; tint: string; initial: string }> = {
+const ARM_INFO: Record<ArmKey, { caption: string; desc: string; color: string; tint: string; initial: string; name: string; short: string }> = {
   direct: {
     caption: "Agent reads source directly",
-    desc: "Six source systems: Postgres, SQLite, DuckDB and MongoDB, each with its own customer keys",
+    desc: "Six live source systems, each walled off in its own schema with its own customer keys",
     color: "var(--direct)",
     tint: "var(--direct-tint)",
     initial: "S",
+    name: "Direct sources",
+    short: "direct",
   },
   tapstate: {
     caption: "Agent reads Tapstate, operational state layer",
@@ -100,8 +110,26 @@ const ARM_INFO: Record<ArmKey, { caption: string; desc: string; color: string; t
     color: "var(--state)",
     tint: "var(--state-tint)",
     initial: "T",
+    name: "Tapstate",
+    short: "Tapstate",
+  },
+  warehouse: {
+    caption: "Agent reads a nightly warehouse",
+    desc: "The same documents per customer, copied once a night at 00:00, so nothing from today",
+    color: "var(--wh)",
+    tint: "var(--wh-tint)",
+    initial: "W",
+    name: "Nightly warehouse",
+    short: "warehouse",
   },
 };
+
+const PAIRS: { pair: Pair; label: string; note: string }[] = [
+  { pair: ["direct", "tapstate"], label: "Direct sources vs Tapstate", note: "Both current. Shows what consolidation saves in tokens." },
+  { pair: ["warehouse", "tapstate"], label: "Nightly warehouse vs Tapstate", note: "Both consolidated. Shows what being current is worth." },
+  { pair: ["direct", "warehouse"], label: "Direct sources vs nightly warehouse", note: "Current but costly, against cheap but a day old." },
+];
+const pairKey = (p: Pair) => p.join(",");
 
 const STOP_TEXT: Record<string, string> = {
   answered: "submitted its answer",
@@ -268,12 +296,15 @@ function ratioText(a: number, b: number) {
 
 function VerdictCard({ run }: { run: RunState }) {
   const v = run.verdict!;
-  const d = v.arms?.direct ?? run.arms.direct.result!;
-  const t = v.arms?.tapstate ?? run.arms.tapstate.result!;
+  const [ka, kb] = run.pair;
+  const d = v.arms?.[ka] ?? run.arms[ka]!.result!;
+  const t = v.arms?.[kb] ?? run.arms[kb]!.result!;
   const title =
-    v.winner === "tapstate" ? "Tapstate wins" : v.winner === "direct" ? "Direct sources win" : v.winner === "tie" ? "Tie" : "No winner";
+    v.winner === "tie" ? "Tie" : v.winner ? `${ARM_INFO[v.winner].name} ${v.winner === "direct" ? "win" : "wins"}` : "No winner";
   const yes = (a: ArmResult) =>
-    a.correct ? <span className="ok">Yes</span> : <span className="no">{a.answer ? "No" : "No answer"}</span>;
+    a.correct ? <span className="ok">Yes</span>
+      : a.stale ? <span className="no stale" title="Right as of the nightly load, not now">Stale</span>
+      : <span className="no">{a.answer ? "No" : "No answer"}</span>;
   const win = (k: ArmKey) => (v.winner === k ? "win" : "");
   const rows: [string, React.ReactNode, React.ReactNode, string][] = [
     ["Correct", yes(d), yes(t), ""],
@@ -293,21 +324,24 @@ function VerdictCard({ run }: { run: RunState }) {
       <div className="tablewrap">
         <table>
           <thead>
-            <tr><th></th><th>Reads sources directly</th><th>Reads Tapstate</th><th className="num">Ratio (direct ÷ Tapstate)</th></tr>
+            <tr><th></th><th>{ARM_INFO[ka].name}</th><th>{ARM_INFO[kb].name}</th><th className="num">Ratio ({ARM_INFO[ka].short} ÷ {ARM_INFO[kb].short})</th></tr>
           </thead>
           <tbody>
             {rows.map(([k, a, b, r]) => (
               <tr key={k}>
                 <td>{k}</td>
-                <td className={k === "Tokens" ? win("direct") : ""}>{a}</td>
-                <td className={k === "Tokens" ? win("tapstate") : ""}>{b}</td>
+                <td className={k === "Tokens" ? win(ka) : ""}>{a}</td>
+                <td className={k === "Tokens" ? win(kb) : ""}>{b}</td>
                 <td className="num">{r}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="ctx">Expected answer: {v.expected}. {v.rule}</div>
+      <div className="ctx">
+        Expected answer: {v.expected}
+        {v.live ? <> (computed from the live sources during the run{v.live.at_load ? <>; as of the nightly load it was {v.live.at_load}</> : null})</> : null}. {v.rule}
+      </div>
       {v.context && <div className="ctx">Model: {run.modelLabel}. {v.context}</div>}
     </section>
   );
@@ -364,14 +398,19 @@ const REASON: Record<string, string> = {
 
 const TOUR: TourStep[] = [
   { target: "t-picker", title: "Pick a question", text: "Choose one of the prepared questions. Each one has a known answer, so both agents can be checked. The note under the list says why it is easy or hard." },
-  { target: "t-direct", title: "Two agents, same model", text: "Both chat windows run the same model, prompt and tools. The left one reads the six source systems; the right one reads Tapstate's operational state layer." },
+  { target: "t-direct", title: "Two agents, same model", text: "Both chat windows run the same model, prompt and tools; only the data they reach differs. By default the left one reads the six source systems and the right one reads Tapstate's operational state layer. Under Agents to compare you can swap in a nightly warehouse instead." },
   { target: "t-tokens", title: "Why tokens climb", text: "Every row an agent reads lands in its context and is re-read on every later turn. The panel lists each turn, query and result, so you can see where the tokens go." },
   { target: "t-side", title: "Model and mode", text: "Pick the model both agents use, and whether to run them live or play a recorded run." },
   { target: "t-fresh", title: "Live data", text: "The sources change all day. This shows how far Tapstate is behind them, so you can see its answers are current." },
   { target: "t-send", title: "Then the verdict", text: "Send it. When both finish, a correct answer beats a wrong one; if both are right, the one using 1.2x fewer tokens or better wins, otherwise it's a tie." },
 ];
 
-const GROUP_ORDER = ["one_system", "one_customer", "many_customers"];
+const GROUP_ORDER = ["one_system", "one_customer", "many_customers", "freshness"];
+const groupOf = (q: Question) => (q.freshness ? "freshness" : q.group);
+// A live question's clock is filled in when it runs; the list shows it without.
+const pickerText = (t: string) => t.replace(/^Current time: \{now\}\.\s*/, "").replace("{today}", "today");
+// The load time as the site's clock wrote it (India time), not converted to the visitor's zone.
+const siteTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} India time`;
 
 export default function Demo({ status, refreshStatus, tourKey }: { status: Status | null; refreshStatus: () => void; tourKey: number }) {
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -382,6 +421,8 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const [mode, setMode] = useState<"live" | "replay">("live");
   const [modeTouched, setModeTouched] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
+  const [pair, setPair] = useState<Pair>(DEFAULT_PAIR);
+  const [pairTouched, setPairTouched] = useState(false);
   const [notice, setNotice] = useState<{ text: string; replay?: boolean } | null>(null);
   const [now, setNow] = useState(Date.now());
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -415,7 +456,8 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   }, [running]);
 
   const q = questions.find((x) => x.id === sel) ?? null;
-  const qReplays = useMemo(() => replays.filter((r) => r.question_id === sel), [replays, sel]);
+  const qReplays = useMemo(() => replays.filter((r) => r.question_id === sel && samePair(r.arms, pair)), [replays, sel, pair]);
+  const shown: Pair = run?.pair ?? pair;
   const replayFor = qReplays.find((r) => r.model === model) ?? qReplays[0];
   const modelLabel = models.find((m) => m.id === model)?.label ?? model;
   const modelNote = models.find((m) => m.id === model)?.note;
@@ -430,6 +472,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         question_id: q.id,
         model,
         mode: as,
+        arms: pair,
         turnstile_token: as === "live" ? bot.token ?? undefined : undefined,
       });
       if (as === "live") bot.reset();
@@ -443,7 +486,8 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         startedAt: Date.now(),
         comparable: true,
         backend: status?.backend ?? "",
-        arms: { direct: emptyArm(), tapstate: emptyArm() },
+        pair,
+        arms: { [pair[0]]: emptyArm(), [pair[1]]: emptyArm() },
         verdict: null,
         error: null,
       };
@@ -482,6 +526,14 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           {modelNote && <div className="snote">{modelNote}</div>}
         </div>
         <div className="sidebox">
+          <label className="slabel" htmlFor="pair">Agents to compare</label>
+          <select id="pair" className="modelpick" value={pairKey(pair)} disabled={running}
+            onChange={(e) => { setPair(PAIRS.find((p) => pairKey(p.pair) === e.target.value)!.pair); setPairTouched(true); }}>
+            {PAIRS.map((p) => <option key={pairKey(p.pair)} value={pairKey(p.pair)}>{p.label}</option>)}
+          </select>
+          <div className="snote">{PAIRS.find((p) => pairKey(p.pair) === pairKey(pair))?.note}</div>
+        </div>
+        <div className="sidebox">
           <div className="slabel">Run mode</div>
           <div className="moderow" role="radiogroup" aria-label="Run mode">
             <label className={liveOk ? "" : "dis"} title={liveOk ? "Run both agents now" : REASON[status?.reason ?? ""] ?? ""}>
@@ -512,10 +564,17 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           <div className="snote">
             Same model ({run?.modelLabel ?? modelLabel} {backendText(run?.backend ?? status?.backend)}), same prompt and tools. Only the data differs.
           </div>
-          {!status?.freshness && (
+          {!status?.freshness?.live && (
             <div className="snote">
-              Both agents read the same fixed snapshot of the bank, so their answers can be compared directly. Live source changes
-              come later, together with a third agent that reads a nightly warehouse.
+              The sources are not changing right now, so every agent reads the same data, and the nightly warehouse matches the
+              others.
+            </div>
+          )}
+          {status?.freshness?.live && (
+            <div className="snote">
+              All agents read the same live data. The sources change all day; the warehouse was last loaded
+              {status.freshness.warehouse_loaded_at ? ` at ${siteTime(status.freshness.warehouse_loaded_at)}` : " at 00:00"}.
+              Expected answers are computed from the sources while the run happens.
             </div>
           )}
         </div>
@@ -533,13 +592,20 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
             }}
           >
             <select className="qpick" aria-label="Question" value={sel} disabled={running}
-              onChange={(e) => { setSel(e.target.value); setNotice(null); }}>
+              onChange={(e) => {
+                setSel(e.target.value);
+                setNotice(null);
+                // Questions about today's changes are about freshness: show the warehouse next to Tapstate.
+                const nq = questions.find((x) => x.id === e.target.value);
+                if (nq?.freshness && !pairTouched) setPair(["warehouse", "tapstate"]);
+                else if (nq && !nq.freshness && !pairTouched) setPair(DEFAULT_PAIR);
+              }}>
               {GROUP_ORDER.map((g) => {
-                const qs = questions.filter((x) => x.group === g);
+                const qs = questions.filter((x) => groupOf(x) === g);
                 if (!qs.length) return null;
                 return (
                   <optgroup key={g} label={GROUP_LABELS[g]?.long ?? g}>
-                    {qs.map((x) => <option key={x.id} value={x.id}>{x.text}</option>)}
+                    {qs.map((x) => <option key={x.id} value={x.id}>{pickerText(x.text)}</option>)}
                   </optgroup>
                 );
               })}
@@ -563,16 +629,16 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         </section>
 
         <section className="pair">
-          <ChatWindow arm="direct" state={run?.arms.direct ?? emptyArm()} run={run} tourId="t-direct" />
-          <ChatWindow arm="tapstate" state={run?.arms.tapstate ?? emptyArm()} run={run} />
+          <ChatWindow arm={shown[0]} state={run?.arms[shown[0]] ?? emptyArm()} run={run} tourId="t-direct" />
+          <ChatWindow arm={shown[1]} state={run?.arms[shown[1]] ?? emptyArm()} run={run} />
         </section>
 
         {run?.error && <div className="notice">The run stopped: {run.error}</div>}
         {run?.verdict && <VerdictCard run={run} />}
 
         <section className="pair">
-          <DetailPanel arm="direct" state={run?.arms.direct ?? emptyArm()} run={run} now={now} tourCounters="t-tokens" />
-          <DetailPanel arm="tapstate" state={run?.arms.tapstate ?? emptyArm()} run={run} now={now} />
+          <DetailPanel arm={shown[0]} state={run?.arms[shown[0]] ?? emptyArm()} run={run} now={now} tourCounters="t-tokens" />
+          <DetailPanel arm={shown[1]} state={run?.arms[shown[1]] ?? emptyArm()} run={run} now={now} />
         </section>
       </div>
       <Tour steps={TOUR} restart={tourKey} />

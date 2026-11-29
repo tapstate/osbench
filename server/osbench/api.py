@@ -4,8 +4,10 @@
   GET  /api/status               live or not (and why), today's budget, this visitor's runs left, queue, freshness
   GET  /api/questions            prepared questions (no expected answers)
   GET  /api/models               the model picker's entries for the active backend
+  GET  /api/arms                 the agents a run can compare, and the default pair
   GET  /api/replays              the recorded runs available for instant replay
-  POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "turnstile_token"} -> {"id", "mode"}
+  POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "arms": [a, b], "turnstile_token"}
+                                 -> {"id", "mode"}
   GET  /api/runs/{id}            the run's state and, when finished, its result
   GET  /api/runs/{id}/events     server-sent events: every step of both agents, then the verdict
 
@@ -20,6 +22,7 @@ Settings (environment):
   OSB_WEB_DIR   the built pages (default: ../web/dist), served at / when present
   OSB_TRUST_PROXY=1  take the visitor's address from X-Forwarded-For (set it behind Caddy only)
   OSB_FRESHNESS_FILE  JSON written by the change generator, shown in the page header
+  OSB_ORACLE_DSN      the live checker's read-only role on banksrc; unset means fixed expected answers (live.py)
   and the cost guards' settings, see guards.py: OSB_DAILY_BUDGET_USD, OSB_RUNS_PER_VISITOR, OSB_MAX_QUEUE,
   OSB_RESERVE_TOKENS, OSB_LIVE, OSB_TURNSTILE_SITE_KEY, OSB_TURNSTILE_SECRET, OSB_LEDGER
 """
@@ -39,6 +42,7 @@ from sse_starlette.sse import EventSourceResponse
 from .backends.base import Backend
 from .config import DATA_DIR, load_domain, load_models
 from .guards import Guards, Price, Refused
+from .live import Oracle
 from .replays import ReplayLibrary
 from .runs import RunManager
 
@@ -49,6 +53,7 @@ class RunRequest(BaseModel):
     question_id: str
     model: str | None = None
     mode: str = "live"
+    arms: list[str] | None = None
     turnstile_token: str | None = None
 
 
@@ -83,7 +88,8 @@ def read_freshness() -> dict | None:
 
 
 def create_app(backend: Backend | None = None, domain: str | None = None, sandbox_mode: str | None = None,
-               data_dir=None, guards: Guards | None = None, web_dir: str | Path | None = None) -> FastAPI:
+               data_dir=None, guards: Guards | None = None, web_dir: str | Path | None = None,
+               oracle: Oracle | None = None) -> FastAPI:
     backend = backend or make_backend(os.environ.get("OSB_BACKEND", "bedrock"))
     data_dir = Path(data_dir) if data_dir else DATA_DIR
     dom = load_domain(domain or os.environ.get("OSB_DOMAIN", "bank"), data_dir)
@@ -94,15 +100,16 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         prices = {os.environ.get("OSB_DEV_MODEL", "opus"): Price(0, 0)}
     guards = guards or Guards.from_env(prices, data_dir)
     replays = ReplayLibrary(data_dir / dom.name / "replays")
+    oracle = oracle or Oracle.from_env()
     app = FastAPI(title="OSBench Run API")
     state: dict = {"manager": None}
 
     def manager() -> RunManager:
         if state["manager"] is None:      # created inside the running event loop
-            def reference(qid, model):
-                rec = replays.find(qid, model)
+            def reference(qid, model, pair=None):
+                rec = replays.find(qid, model, pair)
                 return rec.summary() if rec and rec.model == model else None
-            state["manager"] = RunManager(dom, backend, sandbox_mode=sandbox_mode, reference=reference)
+            state["manager"] = RunManager(dom, backend, sandbox_mode=sandbox_mode, reference=reference, oracle=oracle)
         return state["manager"]
 
     def picker() -> tuple[str, list[dict]]:
@@ -142,6 +149,11 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         default, entries = picker()
         return {"backend": backend.name, "comparable": backend.comparable, "default": default, "models": entries}
 
+    @app.get("/api/arms")
+    def arms():
+        return {"default": list(dom.pair), "arms": [a.public() for a in dom.arms.values()],
+                "live_answers": oracle is not None}
+
     @app.get("/api/replays")
     def replay_list():
         return {"replays": replays.list()}
@@ -154,13 +166,21 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         mgr.prune()
         default, entries = picker()
         model = req.model or default
+        try:
+            pair = mgr.pair(req.arms)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
         if req.mode == "replay":
-            rec = replays.find(req.question_id, model)
+            rec = replays.find(req.question_id, model, pair)
             if not rec:
                 raise HTTPException(404, "no recording of this question yet")
             return {"id": mgr.start_replay(rec).id, "mode": "replay"}
         if model not in {m["id"] for m in entries}:
             raise HTTPException(400, f"model {model!r} is not offered")
+        if not mgr.runnable(dom.questions[req.question_id]):
+            return JSONResponse({"code": "no_live_checker", "message": "This question is checked against the live "
+                                 "sources, and the live checker is not running.",
+                                 "replay": replays.find(req.question_id, model, pair) is not None}, status_code=503)
         ip = client_ip(request)
         visitor = guards.visitor(ip)
         run_id = mgr.new_id()
@@ -169,13 +189,13 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             guards.admit(run_id, model, visitor, mgr.queue_len)
         except Refused as e:
             return JSONResponse({"code": e.code, "message": e.message,
-                                 "replay": replays.find(req.question_id, model) is not None}, status_code=e.status)
+                                 "replay": replays.find(req.question_id, model, pair) is not None}, status_code=e.status)
 
         def done(run):
             arms = (run.result or {}).get("arms", {})
             guards.finish(run.id, visitor, guards.cost(model, arms))
 
-        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done)
+        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done, arms=pair)
         return {"id": run.id, "mode": "live"}
 
     @app.get("/api/runs/{run_id}")
@@ -183,7 +203,8 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         run = manager().runs.get(run_id)
         if not run:
             raise HTTPException(404, "unknown run")
-        return {"id": run.id, "mode": run.mode, "question": run.question.public(), "model": run.model,
+        return {"id": run.id, "mode": run.mode, "question": {**run.question.public(), "text": run.text or run.question.text},
+                "arms": list(run.arms), "model": run.model,
                 "model_label": label(run.model), "backend": run.backend, "comparable": run.comparable,
                 "done": run.done, "result": run.result}
 

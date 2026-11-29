@@ -1,7 +1,7 @@
 /* OSBench pages. Colours are tokens; dark mode follows the system unless data-theme says otherwise. */
-:root{--bg:#f7f7f5;--panel:#fff;--ink:#1d1d1b;--quiet:#6b6b66;--line:#e3e2dc;--direct:#b4572e;--direct-tint:#f6e9e2;--state:#2f6db5;--state-tint:#e4edf8;--good:#2e7d4f;--bad:#b3261e;--code:#f2f1ec;--note:#fbf4dc;--warn:#8a5a00}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161614;--panel:#1f1f1d;--ink:#ecebe6;--quiet:#a3a29b;--line:#34332f;--direct:#e08a63;--direct-tint:#3a2a22;--state:#7aa9e6;--state-tint:#1f2b3a;--good:#6cc28f;--bad:#f08a80;--code:#2a2a27;--note:#2f2a1b;--warn:#e0b25a}}
-:root[data-theme="dark"]{--bg:#161614;--panel:#1f1f1d;--ink:#ecebe6;--quiet:#a3a29b;--line:#34332f;--direct:#e08a63;--direct-tint:#3a2a22;--state:#7aa9e6;--state-tint:#1f2b3a;--good:#6cc28f;--bad:#f08a80;--code:#2a2a27;--note:#2f2a1b;--warn:#e0b25a}
+:root{--bg:#f7f7f5;--panel:#fff;--ink:#1d1d1b;--quiet:#6b6b66;--line:#e3e2dc;--direct:#b4572e;--direct-tint:#f6e9e2;--state:#2f6db5;--state-tint:#e4edf8;--wh:#6b5a9e;--wh-tint:#ece8f5;--good:#2e7d4f;--bad:#b3261e;--code:#f2f1ec;--note:#fbf4dc;--warn:#8a5a00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161614;--panel:#1f1f1d;--ink:#ecebe6;--quiet:#a3a29b;--line:#34332f;--direct:#e08a63;--direct-tint:#3a2a22;--state:#7aa9e6;--state-tint:#1f2b3a;--wh:#b3a3e0;--wh-tint:#2a2638;--good:#6cc28f;--bad:#f08a80;--code:#2a2a27;--note:#2f2a1b;--warn:#e0b25a}}
+:root[data-theme="dark"]{--bg:#161614;--panel:#1f1f1d;--ink:#ecebe6;--quiet:#a3a29b;--line:#34332f;--direct:#e08a63;--direct-tint:#3a2a22;--state:#7aa9e6;--state-tint:#1f2b3a;--wh:#b3a3e0;--wh-tint:#2a2638;--good:#6cc28f;--bad:#f08a80;--code:#2a2a27;--note:#2f2a1b;--warn:#e0b25a}
 *{box-sizing:border-box}
 html,body{background:var(--bg)}
 body{margin:0;color:var(--ink);font:14.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:hidden}
@@ -152,3 +152,4 @@ svg text{font-family:system-ui,sans-serif}
   .lane{grid-template-columns:100px 1fr 80px}
   .hero h1{font-size:26px}
 }
+.stale{color:var(--warn)}

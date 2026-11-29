@@ -22,6 +22,7 @@ from osbench.api import make_backend  # noqa: E402
 from osbench.config import DATA_DIR, load_domain, load_models  # noqa: E402
 from osbench.guards import Price  # noqa: E402
 from osbench.replays import ReplayLibrary  # noqa: E402
+from osbench.live import Oracle  # noqa: E402
 from osbench.runs import RunManager  # noqa: E402
 
 
@@ -30,6 +31,7 @@ async def main():
     ap.add_argument("questions", nargs="*", help="question ids (default: all)")
     ap.add_argument("--model", required=True)
     ap.add_argument("--domain", default=os.environ.get("OSB_DOMAIN", "bank"))
+    ap.add_argument("--arms", default=None, help="the two agents, e.g. warehouse,tapstate (default: the domain's pair)")
     ap.add_argument("--dev", action="store_true", help="allow a backend whose tokens are not comparable")
     ap.add_argument("--max-run-cost", type=float, default=0.50,
                     help="stop recording after a run that cost more than this many dollars (default 0.50)")
@@ -43,11 +45,15 @@ async def main():
     label = m.label if m else a.model
     price = Price(**m.price) if m and m.price else None
     ids = a.questions or list(dom.questions)
-    mgr = RunManager(dom, backend, sandbox_mode=os.environ.get("OSB_SANDBOX"))
+    mgr = RunManager(dom, backend, sandbox_mode=os.environ.get("OSB_SANDBOX"), oracle=Oracle.from_env())
+    pair = mgr.pair(a.arms.split(",") if a.arms else None)
     out_dir = DATA_DIR / dom.name / "replays"
     total = 0.0
     for qid in ids:
-        run = mgr.start(qid, a.model)
+        if not mgr.runnable(dom.questions[qid]):
+            print(f"{qid}: skipped, its answer needs the live checker (OSB_ORACLE_DSN)")
+            continue
+        run = mgr.start(qid, a.model, arms=pair)
         async for _ in run.stream():
             pass
         if not run.result:
@@ -58,8 +64,9 @@ async def main():
         total += cost
         path = ReplayLibrary.save(out_dir, run, label)
         v = run.result["verdict"]
-        print(f"{qid}: winner {v['winner']}, tokens {arms['direct']['tokens']['total']} / "
-              f"{arms['tapstate']['tokens']['total']}, correct {arms['direct']['correct']} / {arms['tapstate']['correct']}, "
+        x, y = pair
+        print(f"{qid}: winner {v['winner']}, tokens {arms[x]['tokens']['total']} / "
+              f"{arms[y]['tokens']['total']}, correct {arms[x]['correct']} / {arms[y]['correct']}, "
               f"${cost:.3f} -> {path.name}")
         if cost > a.max_run_cost:
             print(f"stopping: {qid} cost ${cost:.3f}, over the ${a.max_run_cost:.2f} limit per run")

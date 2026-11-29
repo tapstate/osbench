@@ -166,8 +166,15 @@ def test_models_catalog_shipped():
 
 def test_shipped_bank_domain_loads():
     dom = load_domain("bank")
-    assert set(dom.arms) == {"direct", "tapstate"} and len(dom.questions) == 12
-    assert all(q.recorded["model"] == "claude-opus-5-5" for q in dom.questions.values())
+    assert set(dom.arms) == {"direct", "tapstate", "warehouse"} and dom.pair == ("direct", "tapstate")
+    prepared = [q for q in dom.questions.values() if not q.freshness]
+    assert len(prepared) == 12 and all(q.recorded["model"] == "claude-opus-5-5" for q in prepared)
+    fresh = [q for q in dom.questions.values() if q.freshness]
+    assert fresh and all(q.live and q.answer is None and "{now}" in q.text for q in fresh)
+    # The direct agent's six systems are six schemas of banksrc, each through its own role.
+    direct = dom.arms["direct"].databases
+    assert {c["schema"] for c in direct.values()} == {"cbs", "cards", "lending", "payments", "crm", "insurance"}
+    assert len({c["user"] for c in direct.values()}) == 6
 
 
 def test_api_end_to_end(data_dir):
