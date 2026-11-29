@@ -14,8 +14,9 @@ def score(answer: str | None, spec: list) -> bool:
     return bool(answer) and checker.holds(spec, answer)
 
 
-def verdict(question, arms: dict[str, dict], model: str, comparable: bool) -> dict:
-    """arms: {"direct": {...}, "tapstate": {...}}, each with answer, tokens.total, elapsed_s, turns, tool_calls."""
+def verdict(question, arms: dict[str, dict], model: str, comparable: bool, reference: dict | None = None) -> dict:
+    """arms: {"direct": {...}, "tapstate": {...}}, each with answer, tokens.total, elapsed_s, turns, tool_calls.
+    reference: the replay library's recording of this question with this model, if any (its summary())."""
     d, t = arms["direct"], arms["tapstate"]
     for a in (d, t):
         a["correct"] = score(a.get("answer"), question.answer)
@@ -42,6 +43,11 @@ def verdict(question, arms: dict[str, dict], model: str, comparable: bool) -> di
     if rec and rec.get("model") == model and rec.get("tapstate_median_tokens"):
         r = rec["direct_median_tokens"] / rec["tapstate_median_tokens"]
         context = f"In {rec['runs']} recorded runs of this question with this model, the median token ratio was {r:.1f}x."
+    elif reference and reference.get("model") == model and all(reference.get("tokens", {}).get(k) for k in ("direct", "tapstate")):
+        rt = reference["tokens"]
+        context = (f"The recorded run of this question with this model ({reference.get('recorded_at', '')[:10]}) used "
+                   f"{rt['direct']:,} and {rt['tapstate']:,} tokens, a ratio of {rt['direct'] / rt['tapstate']:.1f}x. "
+                   f"One run is not a median, so treat both as examples.")
     elif rec:
         context = "No recorded runs of this question with this model yet, so there is no median to compare with."
     return {"winner": winner, "why": why, "token_ratio": token_ratio, "latency_ratio": latency_ratio,

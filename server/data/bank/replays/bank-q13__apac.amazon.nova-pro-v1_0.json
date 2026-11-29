@@ -1,0 +1,405 @@
+{
+ "question_id": "bank-q13",
+ "model": "apac.amazon.nova-pro-v1:0",
+ "model_label": "Amazon Nova Pro",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:18:17+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q13",
+    "group": "many_customers",
+    "systems": [
+     "crm",
+     "lending",
+     "payments",
+     "core_banking"
+    ],
+    "text": "How many customers in the HNI segment hold a home loan and have at least one paused mandate?",
+    "why": "The direct agent must pull rows for every matching customer from several systems and join them itself.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 108707,
+     "tapstate_median_tokens": 21509
+    }
+   },
+   "model": "apac.amazon.nova-pro-v1:0",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.02,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1866,
+    "output": 124,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1990
+   },
+   "turn_tokens": {
+    "input": 1866,
+    "output": 124,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1990
+   },
+   "text": "<thinking> To answer this question, I need to find customers in the HNI segment who hold a home loan and have at least one paused mandate. This involves querying multiple databases: the CRM database for the HNI segment, the lending database for home loans, and the payments database for paused mandates. I will need to join these datasets on the customer ID to find the intersection of these conditions. </thinking>\n"
+  },
+  {
+   "seq": 3,
+   "t": 1.03,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "crm",
+   "input": "crm",
+   "rows": 3,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 43,
+   "context_chars": 43,
+   "duration_s": 0.009
+  },
+  {
+   "seq": 4,
+   "t": 1.07,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "lending",
+   "input": "lending",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 9,
+   "context_chars": 9,
+   "duration_s": 0.033
+  },
+  {
+   "seq": 5,
+   "t": 1.07,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "payments",
+   "input": "payments",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 12,
+   "context_chars": 12,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 6,
+   "t": 1.24,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1787,
+    "output": 164,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1951
+   },
+   "turn_tokens": {
+    "input": 1787,
+    "output": 164,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1951
+   },
+   "text": "<thinking> To answer this question, I need to find customers in the HNI segment who hold a home loan and have at least one paused mandate. I will first query the database to find all customers in the HNI segment, then filter those who have a home loan, and finally filter those who have at least one paused mandate. </thinking>\n"
+  },
+  {
+   "seq": 7,
+   "t": 1.25,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\": \"customer\", \"filter\": {\"profile.segment\": \"HNI\", \"loans\": {\"$elemMatch\": {\"loan_type\": \"home\"}}, \"mandates\": {\"$elemMatch\": {\"status\": \"paused\"}}}, \"projection\": {\"_id\": 1}}",
+   "rows": 0,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.005
+  },
+  {
+   "seq": 8,
+   "t": 2.18,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 3783,
+    "output": 250,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4033
+   },
+   "turn_tokens": {
+    "input": 1996,
+    "output": 86,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2082
+   },
+   "text": "<thinking> The query did not return any results, which means there are no customers in the HNI segment who hold a home loan and have at least one paused mandate. I will now return the answer to the user. </thinking> "
+  },
+  {
+   "seq": 9,
+   "t": 2.18,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate.",
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 10,
+   "t": 2.18,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 2,
+   "tool_calls": 2,
+   "tokens": {
+    "input": 3783,
+    "output": 250,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4033
+   },
+   "elapsed_s": 2.18,
+   "error": null
+  },
+  {
+   "seq": 11,
+   "t": 2.84,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 3994,
+    "output": 356,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4350
+   },
+   "turn_tokens": {
+    "input": 2128,
+    "output": 232,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2360
+   },
+   "text": "<thinking> The CRM database contains the 'customers' collection, the lending database contains the 'loans' table, and the payments database contains the 'mandates' table. I need to query these databases to find customers in the HNI segment who hold a home loan and have at least one paused mandate. First, I will query the CRM database to find customers in the HNI segment. Then, I will query the lending database to find customers who hold a home loan. Finally, I will query the payments database to find customers who have at least one paused mandate. I will then join these datasets on the customer ID to find the intersection of these conditions. </thinking> "
+  },
+  {
+   "seq": 12,
+   "t": 2.84,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "crm",
+   "input": "{\"collection\": \"customers\", \"filter\": {\"segment\": \"HNI\"}}",
+   "rows": 157,
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 40240,
+   "context_chars": 10000,
+   "duration_s": 0.004
+  },
+  {
+   "seq": 13,
+   "t": 2.85,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT borrower_ref FROM loans WHERE loan_type = 'home'",
+   "rows": 0,
+   "ok": true,
+   "key": "var_call_5",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 14,
+   "t": 2.85,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "payments",
+   "input": "SELECT debit_account FROM mandates WHERE status = 'paused'",
+   "rows": 402,
+   "ok": true,
+   "key": "var_call_6",
+   "result_chars": 18894,
+   "context_chars": 10000,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 15,
+   "t": 4.07,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 16029,
+    "output": 435,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 16464
+   },
+   "turn_tokens": {
+    "input": 12035,
+    "output": 79,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 12114
+   },
+   "text": "<thinking> The query results show that there are no home loans in the lending database. Therefore, there are no customers in the HNI segment who hold a home loan and have at least one paused mandate. </thinking> <return_answer> There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate. </return_answer>"
+  },
+  {
+   "seq": 16,
+   "t": 4.07,
+   "arm": "direct",
+   "type": "done",
+   "answer": "<thinking> The query results show that there are no home loans in the lending database. Therefore, there are no customers in the HNI segment who hold a home loan and have at least one paused mandate. </thinking> <return_answer> There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate. </return_answer>",
+   "submitted": false,
+   "stop": "no_answer",
+   "turns": 3,
+   "tool_calls": 6,
+   "tokens": {
+    "input": 16029,
+    "output": 435,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 16464
+   },
+   "elapsed_s": 4.07,
+   "error": null
+  },
+  {
+   "seq": 17,
+   "t": 4.07,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "<thinking> The query results show that there are no home loans in the lending database. Therefore, there are no customers in the HNI segment who hold a home loan and have at least one paused mandate. </thinking> <return_answer> There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate. </return_answer>",
+     "submitted": false,
+     "stop": "no_answer",
+     "turns": 3,
+     "tool_calls": 6,
+     "tokens": {
+      "input": 16029,
+      "output": 435,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 16464
+     },
+     "elapsed_s": 4.07,
+     "error": null,
+     "correct": false
+    },
+    "tapstate": {
+     "answer": "There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 2,
+     "tool_calls": 2,
+     "tokens": {
+      "input": 3783,
+      "output": 250,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 4033
+     },
+     "elapsed_s": 2.18,
+     "error": null,
+     "correct": false
+    }
+   },
+   "verdict": {
+    "winner": null,
+    "why": "Neither agent answered correctly. The direct sources agent's answer was taken from its final message; it did not submit it.",
+    "token_ratio": 4.08,
+    "latency_ratio": 1.87,
+    "expected": "18",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "<thinking> The query results show that there are no home loans in the lending database. Therefore, there are no customers in the HNI segment who hold a home loan and have at least one paused mandate. </thinking> <return_answer> There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate. </return_answer>",
+    "submitted": false,
+    "stop": "no_answer",
+    "turns": 3,
+    "tool_calls": 6,
+    "tokens": {
+     "input": 16029,
+     "output": 435,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 16464
+    },
+    "elapsed_s": 4.07,
+    "error": null,
+    "correct": false
+   },
+   "tapstate": {
+    "answer": "There are 0 customers in the HNI segment who hold a home loan and have at least one paused mandate.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 2,
+    "tool_calls": 2,
+    "tokens": {
+     "input": 3783,
+     "output": 250,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 4033
+    },
+    "elapsed_s": 2.18,
+    "error": null,
+    "correct": false
+   }
+  },
+  "verdict": {
+   "winner": null,
+   "why": "Neither agent answered correctly. The direct sources agent's answer was taken from its final message; it did not submit it.",
+   "token_ratio": 4.08,
+   "latency_ratio": 1.87,
+   "expected": "18",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}

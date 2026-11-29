@@ -23,6 +23,10 @@ def usage_tokens(usage: dict) -> Tokens:
                   cache_read=usage.get("cacheReadInputTokens", 0), cache_write=usage.get("cacheWriteInputTokens", 0))
 
 
+MODEL_ERROR_RETRIES = 2
+RETRY_TEMPERATURE = 0.5
+
+
 def rejects_temperature(e: Exception) -> bool:
     """Some Bedrock models (e.g. Kimi K3) refuse any temperature value with a ValidationException."""
     return type(e).__name__ == "ValidationException" and "temperature" in str(e)
@@ -47,14 +51,25 @@ class BedrockBackend(Backend):
         return cfg
 
     def _converse(self, model: str, **kw):
-        """One Converse call; a model that rejects `temperature` is retried, and remembered, without it."""
-        try:
-            return self.client.converse(modelId=model, inferenceConfig=self._inference(model), **kw)
-        except Exception as e:
-            if model in self.no_temperature or not rejects_temperature(e):
+        """One Converse call. A model that rejects `temperature` is retried, and remembered, without it;
+        a ModelErrorException (e.g. Nova's "Model produced invalid sequence as part of ToolUse") is
+        retried up to MODEL_ERROR_RETRIES times, sampling at RETRY_TEMPERATURE for that call only."""
+        attempt = 0
+        while True:
+            cfg = self._inference(model)
+            if attempt and "temperature" in cfg:
+                cfg["temperature"] = RETRY_TEMPERATURE     # at 0 the same request fails the same way
+            try:
+                return self.client.converse(modelId=model, inferenceConfig=cfg, **kw)
+            except Exception as e:
+                if model not in self.no_temperature and rejects_temperature(e):
+                    self.no_temperature.add(model)
+                    continue
+                if type(e).__name__ == "ModelErrorException" and attempt < MODEL_ERROR_RETRIES:
+                    attempt += 1
+                    time.sleep(0.2 * attempt)
+                    continue
                 raise
-            self.no_temperature.add(model)
-            return self.client.converse(modelId=model, inferenceConfig=self._inference(model), **kw)
 
     async def run(self, model: str, system: str, user: str, tools: ToolRuntime, emit: Emit,
                   limits: Limits) -> AgentResult:
@@ -65,6 +80,9 @@ class BedrockBackend(Backend):
         while True:
             if res.turns >= limits.max_turns:
                 res.stop = "max_turns"
+                return res
+            if res.tokens.total >= limits.max_tokens:
+                res.stop = "token_limit"
                 return res
             left = deadline - time.monotonic()
             if left <= 0:
