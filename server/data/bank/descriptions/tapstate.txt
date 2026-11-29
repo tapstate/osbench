@@ -3,7 +3,7 @@ You are working with one database, bank_state, stored in MongoDB. Amounts are in
 bank_state holds the consolidated current state of one retail bank's customers in India, maintained continuously from the bank's core banking, cards, lending, payments, CRM and insurance systems.
 
 Guarantees:
-- One document per customer, identified by `customer_id` (also its `_id`), e.g. CUST_35359B3E.
+- One document per customer, identified by `customer_id` (its `_id` is a MongoDB ObjectId, not the customer id), e.g. CUST_35359B3E.
 - Every account, deposit, loan, card, mandate, insurance policy, service request and offer of the customer is embedded in that customer's document, and in no other document.
 - Account ids are the canonical ids (e.g. SB1785318658; SB = savings, CA = current). Every reference to an account (`linked_account`, `payout_account`, `source_account`, `account_id`) holds such an id, and it is always an account of the same customer.
 - card_id, deposit_id and loan_id are unique within a customer, not across customers.
