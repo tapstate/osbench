@@ -99,6 +99,39 @@ def test_same_seed_same_events(banksrc):
     assert runs[0] == runs[1]
 
 
+def test_generator_speaks_each_editions_vocabulary(banksrc):
+    """On the Singapore edition (PayNow, GIRO, SGD), mandates and loan and premium payments go over
+    its rails and loan payments say "Instalment"; on the Indian data they use UPI and NEFT, and "EMI"."""
+    _, conn = banksrc
+
+    def run(n=300):
+        gen = g.Generator(conn, 3, TODAY, {fx.PROTECTED}, {"txn": 0, "card": 0, "request": 0, "segment": 0,
+                                                         "mandate": 60, "emi": 60, "premium": 60})
+        with conn.transaction():
+            for _ in range(n):
+                gen.event(gen.next_kind()[1])
+        rows = conn.execute("SELECT channel, description FROM cbs.transactions WHERE reference_id LIKE 'GEN%%'").fetchall()
+        conn.execute("DELETE FROM cbs.transactions WHERE reference_id LIKE 'GEN%%'")
+        return {c for c, _ in rows}, {d.split(" ", 1)[0] for _, d in rows}
+
+    channels, words = run()
+    assert channels <= {"upi", "neft"} and "EMI" in words and "Instalment" not in words
+
+    conn.execute("UPDATE cbs.transactions SET channel = CASE channel WHEN 'upi' THEN 'paynow' WHEN 'neft' THEN 'giro' "
+                 "ELSE channel END")
+    conn.execute("UPDATE cbs.accounts SET currency = 'SGD'")
+    conn.execute("UPDATE payments.mandates SET mandate_type = CASE mandate_type WHEN 'UPI_AUTOPAY' THEN 'PAYNOW_AUTOPAY' "
+                 "ELSE 'GIRO' END")
+    channels, words = run()
+    assert channels <= {"paynow", "giro"} and {"paynow", "giro"} <= channels
+    assert "Instalment" in words and "EMI" not in words
+
+
+def test_question_time_names_the_zone():
+    assert render("Current time: {now}.", datetime(2026, 11, 30, 0, 5, tzinfo=ZoneInfo("Asia/Singapore"))) == \
+        "Current time: 2026-11-30 00:05 SGT."
+
+
 def test_reset_restores_the_baseline_exactly(banksrc):
     _, conn = banksrc
     base = snapshot(conn)
