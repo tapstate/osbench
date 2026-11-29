@@ -46,6 +46,37 @@ def score(answer: str | None, spec: list) -> bool:
     return bool(answer) and checker.holds(spec, answer)
 
 
+def unchecked(arms: dict[str, dict], comparable: bool, agreement: dict | None = None,
+              labels: dict[str, str] | None = None) -> dict:
+    """The verdict for a visitor's own question: nothing to check the answers against, so no winner,
+    only each agent's effort and whether their answers agree."""
+    labels = {**LABELS, **(labels or {})}
+    items = list(arms.items())
+    (ka, a), (kb, b) = items[0], items[-1]
+    for _, r in items:
+        r["correct"], r["stale"] = None, False
+    ta, tb = a["tokens"]["total"], b["tokens"]["total"]
+    token_ratio = round(ta / tb, 2) if tb else None
+    latency_ratio = round(a["elapsed_s"] / b["elapsed_s"], 2) if b["elapsed_s"] else None
+    if token_ratio:
+        less = labels.get(kb, kb) if token_ratio >= 1 else labels.get(ka, ka)
+        r = token_ratio if token_ratio >= 1 else round(1 / token_ratio, 2)
+        effort = f"The {less} agent used {r}x fewer tokens." if r != 1 else "Both agents used the same number of tokens."
+    else:
+        effort = "Token use can't be compared, because an agent used none."
+    why = "This is your own question, so there is no expected answer to check against. " + effort
+    if agreement and agreement.get("note"):
+        why += " " + agreement["note"]
+    return {"winner": None, "checked": False, "why": why, "token_ratio": token_ratio, "latency_ratio": latency_ratio,
+            "pair": [k for k, _ in items], "tied": None,
+            "ratios": {k: {"tokens": round(r["tokens"]["total"] / tb, 2) if tb else None,
+                           "latency": round(r["elapsed_s"] / b["elapsed_s"], 2) if b["elapsed_s"] else None}
+                       for k, r in items},
+            "expected": "", "agreement": agreement, "context": None, "comparable": comparable,
+            "rule": "Your own questions are not checked: there is no expected answer, so no agent wins. Compare the "
+                    "tokens, time, turns and tool calls, and read the answers yourself."}
+
+
 def verdict(question, arms: dict[str, dict], model: str, comparable: bool, reference: dict | None = None,
             expected=None, labels: dict[str, str] | None = None) -> dict:
     """arms: two agents' results in page order, e.g. {"direct": {...}, "tapstate": {...}}, each with answer,
@@ -104,7 +135,7 @@ def verdict(question, arms: dict[str, dict], model: str, comparable: bool, refer
         context = ("No recorded runs of this question with this model and these two agents yet, so there is no "
                    "median to compare with.")
     pair = tuple(arms)
-    out = {"winner": winner, "why": why, "token_ratio": token_ratio, "latency_ratio": latency_ratio,
+    out = {"winner": winner, "checked": True, "why": why, "token_ratio": token_ratio, "latency_ratio": latency_ratio,
            "pair": list(pair), "tied": tied,
            # Each agent's tokens and time over the last agent's (Tapstate on the page), for three-agent runs.
            "ratios": {k: {"tokens": round(r["tokens"]["total"] / tb, 2) if tb else None,

@@ -8,6 +8,7 @@
   GET  /api/data                 the data page: each source system's tables, columns, row counts and sample rows
   GET  /api/replays              the recorded runs available for instant replay
   POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "arms": [a, b], "turnstile_token"}
+                                 question_id "custom" with "text": the visitor's own question, live only, not checked
                                  -> {"id", "mode"}
   GET  /api/runs/{id}            the run's state and, when finished, its result
   GET  /api/runs/{id}/events     server-sent events: every step of both agents, then the verdict
@@ -46,6 +47,7 @@ from .config import DATA_DIR, load_domain, load_models
 from .guards import Guards, Price, Refused
 from .live import Oracle
 from .catalog import Catalog
+from . import custom
 from .replays import ReplayLibrary
 from .runs import RunManager
 
@@ -58,6 +60,7 @@ class RunRequest(BaseModel):
     mode: str = "live"
     arms: list[str] | None = None
     turnstile_token: str | None = None
+    text: str | None = None          # with question_id "custom": the visitor's own question
 
 
 def make_backend(name: str) -> Backend:
@@ -141,7 +144,8 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         out = guards.status(guards.visitor(client_ip(request)), model or default)
         out.update(backend=backend.name, comparable=backend.comparable, domain=dom.name,
                    queue={"waiting": mgr.queue_len, "max": guards.max_queue},
-                   freshness=read_freshness(), replays=len(replays.items))
+                   freshness=read_freshness(), replays=len(replays.items),
+                   custom={"enabled": custom.enabled(sandbox_mode), "max_chars": custom.MAX_CHARS, "min_chars": custom.MIN_CHARS})
         return out
 
     @app.get("/api/questions")
@@ -169,16 +173,26 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
 
     @app.post("/api/runs")
     async def start(req: RunRequest, request: Request):
-        if req.question_id not in dom.questions:
-            raise HTTPException(404, "unknown question; live runs use prepared questions only")
+        own = None
+        if req.question_id == custom.ID:
+            if not custom.enabled(sandbox_mode):
+                return JSONResponse({"code": "custom_off", "message": "Your own questions are switched off on this "
+                                     "server.", "replay": False}, status_code=503)
+            if req.mode == "replay":
+                raise HTTPException(400, "your own questions run live only")
+            try:
+                own = custom.question(custom.check(req.text or ""))
+            except custom.Rejected as e:
+                return JSONResponse({"code": "rejected", "message": str(e), "replay": False}, status_code=400)
+        elif req.question_id not in dom.questions:
+            raise HTTPException(404, "unknown question")
+        q = own or dom.questions[req.question_id]
         mgr = manager()
         mgr.prune()
         default, entries = picker()
         model = req.model or default
-        if req.question_id not in dom.questions:
-            raise HTTPException(404, "unknown question")
         try:
-            pair = mgr.pair(req.arms, dom.questions[req.question_id])
+            pair = mgr.pair(req.arms, q)
         except ValueError as e:
             raise HTTPException(400, str(e))
         if req.mode == "replay":
@@ -188,7 +202,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             return {"id": mgr.start_replay(rec).id, "mode": "replay"}
         if model not in {m["id"] for m in entries}:
             raise HTTPException(400, f"model {model!r} is not offered")
-        if not mgr.runnable(dom.questions[req.question_id]):
+        if not mgr.runnable(q):
             return JSONResponse({"code": "no_live_checker", "message": "This question is checked against the live "
                                  "sources, and the live checker is not running.",
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=503)
@@ -206,7 +220,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             arms = (run.result or {}).get("arms", {})
             guards.finish(run.id, visitor, guards.cost(model, arms))
 
-        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done, arms=pair)
+        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done, arms=pair, question=own)
         return {"id": run.id, "mode": "live"}
 
     @app.get("/api/runs/{run_id}")

@@ -303,22 +303,24 @@ function ratioText(a: number, b: number) {
 
 function VerdictCard({ run }: { run: RunState }) {
   const v = run.verdict!;
+  const checked = v.checked !== false;
   const keys = run.pair;
   const ka = keys[0], kb = keys[keys.length - 1];
   const res = keys.map((k) => v.arms?.[k] ?? run.arms[k]!.result!);
   const two = keys.length === 2;
   const tieText = v.tied && v.tied.length < keys.length ? `Tie: ${v.tied.map((k) => ARM_INFO[k].name).join(" and ")}` : "Tie";
-  const title =
+  const title = !checked ? "Answer not checked" :
     v.winner === "tie" ? tieText : v.winner ? `${ARM_INFO[v.winner].name} ${v.winner === "direct" ? "win" : "wins"}` : "No winner";
   const yes = (a: ArmResult) =>
-    a.correct ? <span className="ok">Yes</span>
+    !checked ? <span className="quiet">{a.answer ? "Not checked" : "No answer"}</span>
+      : a.correct ? <span className="ok">Yes</span>
       : a.stale ? <span className="no stale" title="Right as of the nightly load, not now">Stale</span>
       : <span className="no">{a.answer ? "No" : "No answer"}</span>;
   const win = (k: ArmKey) => (v.winner === k || v.tied?.includes(k) ? "win" : "");
   const first = res[0], last = res[res.length - 1];
   // With two agents, one ratio column; with three, a row of each agent's tokens over the last one's.
   const rows: [string, React.ReactNode[], string][] = [
-    ["Correct", res.map(yes), ""],
+    [checked ? "Correct" : "Answer", res.map(yes), ""],
     ["Tokens", res.map((r) => fmt(r.tokens.total)), v.token_ratio ? `${v.token_ratio}x` : ""],
     ["Time", res.map((r) => `${r.elapsed_s.toFixed(1)} s`), v.latency_ratio ? `${v.latency_ratio}x` : ""],
     ["Turns", res.map((r) => r.turns), ratioText(first.turns, last.turns)],
@@ -333,6 +335,7 @@ function VerdictCard({ run }: { run: RunState }) {
     <section className="verdict" id="verdict">
       <h2>
         {title}
+        <span className={"tag" + (checked ? "" : " own")}>{checked ? "Prepared question, answer checked" : "Your own question"}</span>
         {run.mode === "replay" && <span className="tag">Recorded {run.recordedAt?.slice(0, 10)}</span>}
         {!run.comparable && <span className="tag">Development backend: tokens not comparable with Bedrock</span>}
       </h2>
@@ -357,10 +360,14 @@ function VerdictCard({ run }: { run: RunState }) {
           </tbody>
         </table>
       </div>
-      <div className="ctx">
-        Expected answer: {v.expected}
-        {v.live ? <> (computed from the live sources during the run{v.live.at_load ? <>; as of the nightly load it was {v.live.at_load}</> : null})</> : null}. {v.rule}
-      </div>
+      {checked ? (
+        <div className="ctx">
+          Expected answer: {v.expected}
+          {v.live ? <> (computed from the live sources during the run{v.live.at_load ? <>; as of the nightly load it was {v.live.at_load}</> : null})</> : null}. {v.rule}
+        </div>
+      ) : (
+        <div className="ctx">{v.rule}</div>
+      )}
       {v.context && <div className="ctx">Model: {run.modelLabel}. {v.context}</div>}
     </section>
   );
@@ -416,7 +423,7 @@ const REASON: Record<string, string> = {
 };
 
 const TOUR: TourStep[] = [
-  { target: "t-picker", title: "Pick a question", text: "Choose one of the prepared questions. Each one has a known answer, so both agents can be checked. The note under the list says why it is easy or hard." },
+  { target: "t-picker", title: "Pick a question", text: "Choose one of the prepared questions. Each one has a known answer, so both agents can be checked. The note under the list says why it is easy or hard. You can also write your own question at the end of the list; it runs the same way but isn't checked." },
   { target: "t-direct", title: "Two agents, same model", text: "Both chat windows run the same model, prompt and tools; only the data they reach differs. By default the left one reads the six source systems and the right one reads Tapstate's operational state layer. Under Agents to compare you can swap in a nightly warehouse instead." },
   { target: "t-tokens", title: "Why tokens climb", text: "Every row an agent reads lands in its context and is re-read on every later turn. The panel lists each turn, query and result, so you can see where the tokens go." },
   { target: "t-side", title: "Settings", text: "The gear opens the run settings: the model both agents use, which agents to compare, and whether to run live or play a recorded run." },
@@ -427,6 +434,12 @@ const TOUR: TourStep[] = [
 const GROUP_ORDER = ["one_system", "one_customer", "many_customers", "freshness"];
 const groupOf = (q: Question) => (q.freshness ? "freshness" : q.group);
 // A live question's clock is filled in when it runs; the list shows it without.
+// The picker's last entry: the visitor writes their own question, which runs live and is not checked.
+const CUSTOM = "__custom";
+const customQuestion = (text: string): Question => ({
+  id: "custom", group: "custom", systems: [], text, why: "", recorded: {} as Question["recorded"], live: false, freshness: false,
+});
+
 const pickerText = (t: string) => t.replace(/^Current time: \{now\}\.\s*/, "").replace("{today}", "today");
 // The load time as the site's clock wrote it (Singapore time), not converted to the visitor's zone.
 const siteTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} SGT`;
@@ -437,6 +450,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const [model, setModel] = useState("");
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
   const [sel, setSel] = useState<string>("");
+  const [own, setOwn] = useState("");
   const [mode, setMode] = useState<"live" | "replay">("live");
   const [showSet, setShowSet] = useState(false);
   const setRef = useRef<HTMLDivElement>(null);
@@ -484,7 +498,13 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
     return () => clearInterval(id);
   }, [running]);
 
-  const q = questions.find((x) => x.id === sel) ?? null;
+  const isCustom = sel === CUSTOM;
+  const customOn = !!status?.custom?.enabled;
+  const ownText = own.replace(/\s+/g, " ").trim();
+  const ownMin = status?.custom?.min_chars ?? 12, ownMax = status?.custom?.max_chars ?? 300;
+  const ownOk = ownText.length >= ownMin && ownText.length <= ownMax;
+  const q = isCustom ? (ownOk ? customQuestion(ownText) : null) : questions.find((x) => x.id === sel) ?? null;
+  const effMode: "live" | "replay" = isCustom ? "live" : mode;
   const qReplays = useMemo(() => replays.filter((r) => r.question_id === sel && samePair(r.arms, pair)), [replays, sel, pair]);
   const shown: Pair = run?.pair ?? pair;
   const three = shown.length === 3;
@@ -502,7 +522,8 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
     stop.current?.();
     try {
       const res = await api.start({
-        question_id: q.id,
+        question_id: isCustom ? "custom" : q.id,
+        text: isCustom ? q.text : undefined,
         model,
         mode: as,
         arms: pair,
@@ -538,7 +559,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
     }
   };
 
-  const canSend = !!q && !running && (mode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token));
+  const canSend = !!q && !running && (effMode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token));
 
   return (
     <main className="demo nosidebar">
@@ -622,7 +643,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
             className="askrow"
             onSubmit={(e) => {
               e.preventDefault();
-              if (canSend) begin(mode);
+              if (canSend) begin(effMode);
             }}
           >
             <select className="qpick" aria-label="Question" value={sel} disabled={running}
@@ -643,13 +664,36 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                   </optgroup>
                 );
               })}
+              {customOn && (
+                <optgroup label="Your own question (not checked)">
+                  <option value={CUSTOM}>Write your own question…</option>
+                </optgroup>
+              )}
             </select>
             <button className="sendbtn" id="t-send" type="submit" disabled={!canSend}>
-              {mode === "replay" ? "Play recorded run" : "Send to Chat Agent"}
+              {effMode === "replay" ? "Play recorded run" : "Send to Chat Agent"}
             </button>
           </form>
-          {bot.needed && mode === "live" && <div className="ts" ref={bot.ref} />}
-          {q && (
+          {isCustom && (
+            <div className="ownq">
+              <textarea aria-label="Your question" rows={3} maxLength={ownMax + 50} value={own} disabled={running}
+                placeholder="For example: Which branch has the most customers with a frozen card?"
+                onChange={(e) => { setOwn(e.target.value); setNotice(null); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (canSend) begin("live"); }
+                }} />
+              <div className="ownmeta">
+                <span>
+                  <b>Not checked.</b> Your own question has no expected answer, so no agent wins: the verdict compares
+                  tokens, time and turns, and says whether the answers agree. Ask about the bank's data; the agents can
+                  only read it.
+                </span>
+                <span className={ownText.length > ownMax ? "over" : "quiet"}>{ownText.length}/{ownMax}</span>
+              </div>
+            </div>
+          )}
+          {bot.needed && effMode === "live" && <div className="ts" ref={bot.ref} />}
+          {q && !isCustom && (
             <div className="whyline">
               <b>Why this one?</b> {q.why} Systems it needs: {q.systems.map(sysLabel).join(", ")}.
             </div>
@@ -659,7 +703,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
               {notice.text}{" "}
               {notice.replay
                 ? <button type="button" className="linkbtn" onClick={() => begin("replay")}>Watch the recording instead</button>
-                : <span className="quiet">There is no recording of this question yet.</span>}
+                : !isCustom && <span className="quiet">There is no recording of this question yet.</span>}
             </div>
           )}
         </section>

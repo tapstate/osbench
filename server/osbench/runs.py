@@ -16,7 +16,8 @@ from .live import Expected, Oracle, render
 from .replays import Recording, play
 from .sandbox import Sandbox
 from .tools import Databases, ToolRuntime
-from .verdict import verdict
+from . import custom
+from .verdict import unchecked, verdict
 
 ARMS = ("direct", "tapstate")     # the default pair; a run may name any two of the domain's arms
 
@@ -100,12 +101,14 @@ class RunManager:
         return pair
 
     def runnable(self, q: Question) -> bool:
-        """A question without a fixed answer needs the live checker."""
-        return q.answer is not None or (q.live is not None and self.oracle is not None)
+        """A question without a fixed answer needs the live checker; a visitor's own has none to check."""
+        return q.id == custom.ID or q.answer is not None or (q.live is not None and self.oracle is not None)
 
     def start(self, question_id: str, model: str, run_id: str | None = None,
-              on_done: Callable[[Run], Awaitable[None] | None] | None = None, arms=None) -> Run:
-        q = self.domain.questions[question_id]
+              on_done: Callable[[Run], Awaitable[None] | None] | None = None, arms=None,
+              question: Question | None = None) -> Run:
+        """question: a visitor's own question (custom.question), instead of a prepared one by id."""
+        q = question or self.domain.questions[question_id]
         run = Run(id=run_id or self.new_id(), question=q, model=model, backend=self.backend.name,
                   comparable=self.backend.comparable, arms=self.pair(arms, q), text=q.text)
         self.runs[run.id] = run
@@ -164,6 +167,10 @@ class RunManager:
                     stop.set()
                     await watcher
                 arms = dict(zip(run.arms, results))
+                if q.id == custom.ID:
+                    run.result = {"arms": arms, "verdict": unchecked(arms, run.comparable, custom.agreement(arms))}
+                    await run.add({"type": "verdict", **run.result})
+                    return
                 run.result = {"arms": arms, "verdict": verdict(q, arms, run.model, run.comparable,
                                                                self.reference(q.id, run.model, run.arms)
                                                                if self.reference else None,
