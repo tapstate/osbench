@@ -1,0 +1,83 @@
+# The "The data" page (/data): which systems to show, how each writes the customer key, and which
+# customer's rows to pick first. Read by server/osbench/catalog.py. The rows themselves are read live
+# from the direct agent's databases, with the same read-only roles.
+source_arm: direct
+hide_fields: [email, phone]
+featured:
+  name: Tan Jia Hui
+  customer_id: CUST_0FE6E9CD
+
+# Per system: label, a short description, the table shown first, the columns holding a customer or
+# account key (highlighted), and per table a SQL condition that finds the featured customer's rows.
+systems:
+  core_banking:
+    label: Core banking
+    about: Customers, savings and current accounts, transactions, cheques, fixed and recurring deposits.
+    first: customers
+    keys: [customer_id, account_id, payout_account, source_account]
+    featured:
+      customers: "customer_id = 'CUST_0FE6E9CD'"
+      accounts: "customer_id = 'CUST_0FE6E9CD'"
+      account_holders: "account_id IN ('SB7029842045', 'CA1291297546')"
+      transactions: "account_id IN ('SB7029842045', 'CA1291297546')"
+      cheques: "account_id IN ('SB7029842045', 'CA1291297546')"
+      deposits: "payout_account IN ('SB7029842045', 'CA1291297546') OR source_account IN ('SB7029842045', 'CA1291297546')"
+  cards:
+    label: Cards
+    about: Debit and credit cards, and their controls per channel and region.
+    first: cards
+    keys: [account_no]
+    featured:
+      cards: "account_no IN (7029842045, 1291297546)"
+      card_controls: "account_no IN (7029842045, 1291297546)"
+  lending:
+    label: Lending
+    about: Home, personal and renovation loans.
+    first: loans
+    keys: [borrower_ref]
+    featured:
+      loans: "borrower_ref = '0fe6e9cd'"
+  payments:
+    label: Payments
+    about: Standing mandates such as GIRO and PayNow autopay.
+    first: mandates
+    keys: [debit_account]
+    featured:
+      mandates: "debit_account LIKE '%/SB7029842045' OR debit_account LIKE '%/CA1291297546'"
+  crm:
+    label: CRM
+    about: Segments and professions, service requests, and offers.
+    first: crm_customers
+    keys: [_id, customer, account_id]
+    featured:
+      crm_customers: "\"_id\" = 'CUST-0FE6E9CD'"
+      offers: "customer = 'CUST-0FE6E9CD'"
+      service_requests: "account_id IN ('SB7029842045', 'CA1291297546')"
+  insurance:
+    label: Insurance
+    about: Policies the bank sells for its partner insurers.
+    first: policies
+    keys: [policyholder_ref]
+    featured:
+      policies: "policyholder_ref = 'OURB:0FE6E9CD'"
+
+# "One customer, six spellings": how each system writes the customer. Example values are real keys;
+# where the featured customer has no rows, the example is another customer's, and `note` says so.
+key_formats:
+  - {system: Core banking, where: customers.customer_id, how: "Upper case, underscore", example: CUST_0FE6E9CD}
+  - {system: Cards, where: "cards.account_no (no customer column)", how: "The account number as an integer, prefix dropped", example: "7029842045"}
+  - {system: Payments, where: "mandates.debit_account (no customer column)", how: "Branch code, slash, account", example: 7391-023/SB1785318658, note: another customer}
+  - {system: Lending, where: loans.borrower_ref, how: "Lower-case suffix only", example: d8e9baba, note: CUST_D8E9BABA}
+  - {system: Insurance, where: policies.policyholder_ref, how: "Bank code, colon, suffix", example: "OURB:D8E9BABA", note: CUST_D8E9BABA}
+  - {system: CRM, where: "crm_customers._id, offers.customer", how: "Upper case, hyphen", example: CUST-0FE6E9CD}
+  - {system: Tapstate, where: "customer document, customer_id", how: "One key for everything", example: CUST_0FE6E9CD, state: true}
+
+# The consolidated document shown last.
+state:
+  arm: tapstate
+  label: Tapstate view
+  collection: customer
+  filter: {customer_id: CUST_0FE6E9CD}
+  about: >-
+    Everything the six systems hold about one customer, in one document with one key. Tapstate keeps it
+    current from the sources by change capture.

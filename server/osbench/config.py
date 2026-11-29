@@ -30,6 +30,10 @@ class Arm:
     label: str
     description: str
     databases: dict[str, dict]
+    reads: str = ""               # one line for the page: what this agent's tools reach
+
+    def public(self) -> dict:
+        return {"key": self.key, "label": self.label, "reads": self.reads, "databases": list(self.databases)}
 
 
 @dataclass
@@ -41,11 +45,16 @@ class Question:
     answer: list
     why: str
     recorded: dict = field(default_factory=dict)
+    # Computed from the live sources when a run starts (live.py), replacing `answer`:
+    # {"answer": spec with "$name" placeholders, "sql": {name: query returning one value}}
+    live: dict | None = None
+    freshness: bool = False       # a question about today's changes, where a nightly copy falls behind
 
     def public(self) -> dict:
         """What the page may see: everything but the expected answer."""
         return {"id": self.id, "group": self.group, "systems": self.systems, "text": self.text,
-                "why": self.why, "recorded": self.recorded}
+                "why": self.why, "recorded": self.recorded, "live": self.live is not None,
+                "freshness": self.freshness}
 
 
 @dataclass
@@ -64,17 +73,28 @@ class Domain:
     name: str
     arms: dict[str, Arm]
     questions: dict[str, Question]
+    pair: tuple[str, str] = ("direct", "tapstate")      # the two agents a run compares unless it names others
+    # On a freshness question, all three side by side: current but costly, cheap but a day old, and both.
+    freshness_arms: tuple = ()
 
 
 def load_domain(name: str, data_dir: Path = DATA_DIR) -> Domain:
     base = data_dir / name
     raw = expand(yaml.safe_load((base / "arms.yaml").read_text()))
     arms = {k: Arm(key=k, label=v["label"], description=(base / v["description_file"]).read_text(),
-                   databases=v["databases"]) for k, v in raw["arms"].items()}
+                   databases=v["databases"], reads=v.get("reads", "")) for k, v in raw["arms"].items()}
     qs = json.loads((base / "questions.json").read_text())["questions"]
+    # live.json: live answers for the prepared questions, and the freshness questions. Kept apart from
+    # questions.json so the two can change independently.
+    live = json.loads((base / "live.json").read_text()) if (base / "live.json").is_file() else {}
+    qs = qs + live.get("questions", [])
+    answers = live.get("answers", {})
     questions = {q["id"]: Question(id=q["id"], group=q["group"], systems=q["systems"], text=q["text"],
-                                   answer=q["answer"], why=q["why"], recorded=q.get("recorded", {})) for q in qs}
-    return Domain(name=name, arms=arms, questions=questions)
+                                   answer=q["answer"], why=q["why"], recorded=q.get("recorded", {}),
+                                   live=q.get("live") or answers.get(q["id"]), freshness=q.get("freshness", False))
+                 for q in qs}
+    pair = tuple(raw.get("pair", ("direct", "tapstate")))
+    return Domain(name=name, arms=arms, questions=questions, pair=pair, freshness_arms=tuple(raw.get("freshness_arms", ())))
 
 
 def load_models(data_dir: Path = DATA_DIR) -> tuple[str, dict[str, Model]]:

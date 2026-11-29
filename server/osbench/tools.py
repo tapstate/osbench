@@ -82,7 +82,9 @@ class Databases:
                 self._open[name] = conn
             elif t == "postgres":
                 import psycopg
-                conn = psycopg.connect(c["dsn"], autocommit=True)
+                import psycopg.sql
+                auth = {k: c[k] for k in ("user", "password") if c.get(k)}
+                conn = psycopg.connect(c["dsn"], autocommit=True, **auth)
                 if conn.execute("SELECT current_setting('is_superuser')").fetchone()[0] == "on" and \
                         os.environ.get("OSB_ALLOW_PG_SUPERUSER") != "1":
                     conn.close()
@@ -92,6 +94,10 @@ class Databases:
                                           "OSB_ALLOW_PG_SUPERUSER=1 on a private test machine")
                 conn.execute("SET default_transaction_read_only = on")
                 conn.execute("SET statement_timeout = '20s'")
+                if c.get("schema"):
+                    # One source system per schema of banksrc. The role itself only reaches its own
+                    # schema (deploy/banksrc-roles.sql); this makes its tables the unqualified names.
+                    conn.execute(psycopg.sql.SQL("SET search_path TO {}").format(psycopg.sql.Identifier(c["schema"])))
                 self._open[name] = conn
             elif t == "mongo":
                 from pymongo import MongoClient
@@ -138,7 +144,7 @@ class Databases:
         if t == "duckdb":
             return [r[0] for r in conn.execute("SELECT table_name FROM information_schema.tables ORDER BY 1").fetchall()]
         with conn.cursor() as cur:
-            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")
+            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY 1")
             return [r[0] for r in cur.fetchall()]
 
     def close(self):
@@ -151,6 +157,30 @@ class Databases:
             except Exception:
                 pass
         self._open.clear()
+
+
+SAMPLE_ROWS = 5
+SAMPLE_VALUE_CHARS = 60
+PREVIEW_SHOW = 600
+
+
+def _sample(result) -> dict:
+    """What the page shows of a result: the first rows as a small table, or the start of the text."""
+    if isinstance(result, list) and result and all(isinstance(r, dict) for r in result[:SAMPLE_ROWS]):
+        rows = json.loads(_json(result[:SAMPLE_ROWS]))
+        cut = lambda v: v if not isinstance(v, str) or len(v) <= SAMPLE_VALUE_CHARS else v[:SAMPLE_VALUE_CHARS] + "…"
+        cols = list(dict.fromkeys(k for r in rows for k in r))[:8]
+        return {"sample": {"columns": cols, "rows": [[_short(cut(r.get(c))) for c in cols] for r in rows]}}
+    text = result if isinstance(result, str) else _json(result)
+    return {"preview": text[:PREVIEW_SHOW] + ("…" if len(text) > PREVIEW_SHOW else "")}
+
+
+def _short(v):
+    """Nested values (Mongo documents) are shown as short JSON."""
+    if isinstance(v, (dict, list)):
+        s = json.dumps(v, default=str)
+        return s if len(s) <= SAMPLE_VALUE_CHARS else s[:SAMPLE_VALUE_CHARS] + "…"
+    return v
 
 
 MONGO_FORBIDDEN = {"$out", "$merge", "$function", "$accumulator", "$where"}
@@ -226,6 +256,8 @@ class ToolRuntime:
                      duration_s=round(time.time() - start, 3))
         if not ok:
             event["error"] = serialized[:300]
+        elif name != "return_answer":
+            event.update(_sample(result))
         return ToolResult(text=text, event=event, answer=answer)
 
     def close(self):

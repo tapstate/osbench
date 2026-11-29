@@ -44,7 +44,7 @@ The launch list is 12 of the 24 questions, chosen so visitors see the whole rang
 | Many customers | Total loan outstanding per customer segment | 2 | 105.2k | 16.4k | 6.4x |
 | Many customers | Customers holding a deposit, a loan, a policy and a credit card | 4 | 191.1k | 30.9k | 6.2x |
 
-The sources keep changing while visitors watch, driven by the change generator below, so answers are checked against the data at the moment of the run rather than a fixed value. Before launch, the bank dataset's license must be confirmed to allow showing its records on a public site.
+In Phase 1 both agents read the same fixed snapshot of the bank, so the expected answers are fixed and the two agents' answers can be compared directly. Before launch, the bank dataset's license must be confirmed to allow showing its records on a public site.
 
 ## The two agents
 
@@ -58,9 +58,13 @@ The two columns differ only in the data their tools reach; everything else is he
 
 Visitors pick the model from a list of Bedrock models (see Model backend); both agents always use the same one.
 
-## Source change generator
+## Source change generator (moved to Phase 2)
 
-The sources keep changing all day, so the demo shows that the consolidated state stays current, not just that it is cheaper. A generator writes realistic business events into the six source systems, and Tapstate picks them up by change capture.
+Decided on 29 Nov: the generator moves to Phase 2. With only two agents that both read current data, live changes would not change who is right or the token gap; they only show Tapstate's lag. They pay off once the nightly-warehouse agent is added, because that is when stale answers appear. The design below stays as the Phase 2 plan.
+
+Decided on 29 Nov, with the warehouse agent: every agent reads `banksrc`, the Postgres copy of the six systems that Tapstate captures changes from, and the generator writes only there. The direct agent reaches each system through its own read-only role that sees only that system's schema (`deploy/banksrc-roles.sql`), so the systems stay separate and keep their own key formats, but they are all Postgres now rather than Postgres, SQLite, DuckDB and MongoDB. The direct agent's recordings are made again on this setup. As built: `server/osbench/generator.py`, `server/scripts/generate.py`, `server/osbench/live.py`.
+
+A generator writes realistic business events into the six source systems, and Tapstate picks them up by change capture.
 
 | System | Events written | Rate (proposed) |
 | --- | --- | --- |
@@ -180,7 +184,7 @@ Phase 2 turns the two fixed columns into two pickers: the visitor chooses any tw
 | Tapstate, pre-joined | One document per customer (Phase 1) | The consolidated case |
 | Nightly warehouse | The pre-joined data as of 00:00 | Staleness: needs a replayed business day and a clock on the page |
 
-The warehouse agent reuses Phase 1's change generator: it is loaded once at 00:00, so by mid-day the page can show its answers drifting from the live sources while the Tapstate agent keeps up.
+The warehouse agent comes with the change generator: it is loaded once at 00:00, so by mid-day the page can show its answers drifting from the live sources while the Tapstate agent keeps up.
 
 Industries in Phase 2 are **hospitality** and **retail**. Each needs a dataset with a license that allows public hosting, split into several source systems with their own engines and key formats, so the cross-system work is realistic:
 
@@ -196,13 +200,13 @@ Phase 1 is six steps, each one testable on its own.
 1. **Run API.** Wrap the existing bank harness so one request starts both agents and streams their steps as server-sent events. Reuse the existing checker for the verdict. The model backend is a setting: Claude Code headless for local development, Bedrock for real numbers.
 2. **Page.** The question list, the two streaming columns and the verdict card, in React.
 3. **Replay library.** Load the recorded runs whose traces have per-step detail, and play them through the same page.
-4. **Change generator and live checker.** The generator writing events into the sources, the expected answer computed at run time, and the freshness readout on the page.
+4. ~~Change generator and live checker~~: moved to Phase 2, with the nightly-warehouse agent. Phase 1 runs on a fixed snapshot.
 5. **Controls.** Budget cap, Bedrock spend alarm, per-visitor limit, bot check and queue.
 6. **Deploy** to one EC2 VM with the data stack, at osbench.tapstate.com.
 
 ## Open decisions
 
-Decided: AWS Bedrock for the model, osbench.tapstate.com for the site, a $30 daily live budget, a source change generator in Phase 1, and hospitality and retail for Phase 2.
+Decided: AWS Bedrock for the model, osbench.tapstate.com for the site, a $30 daily live budget, a source change generator with the warehouse agent in Phase 2 (Phase 1 runs on a fixed snapshot), and hospitality and retail for Phase 2.
 
 Still open:
 

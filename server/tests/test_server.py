@@ -166,8 +166,15 @@ def test_models_catalog_shipped():
 
 def test_shipped_bank_domain_loads():
     dom = load_domain("bank")
-    assert set(dom.arms) == {"direct", "tapstate"} and len(dom.questions) == 12
-    assert all(q.recorded["model"] == "claude-opus-5-5" for q in dom.questions.values())
+    assert set(dom.arms) == {"direct", "tapstate", "warehouse"} and dom.pair == ("direct", "tapstate")
+    prepared = [q for q in dom.questions.values() if not q.freshness]
+    assert len(prepared) == 12 and all(q.recorded["model"] == "claude-opus-5-5" for q in prepared)
+    fresh = [q for q in dom.questions.values() if q.freshness]
+    assert fresh and all(q.live and q.answer is None and "{now}" in q.text for q in fresh)
+    # The direct agent's six systems are six schemas of banksrc, each through its own role.
+    direct = dom.arms["direct"].databases
+    assert {c["schema"] for c in direct.values()} == {"cbs", "cards", "lending", "payments", "crm", "insurance"}
+    assert len({c["user"] for c in direct.values()}) == 6
 
 
 def test_api_end_to_end(data_dir):
@@ -346,3 +353,57 @@ def test_bedrock_retries_model_error(data_dir):
     assert res.stop == "answered" and res.answer == "1"
     res = asyncio.run(BedrockBackend(client=Broken()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
     assert res.stop == "error" and "ModelErrorException" in res.error
+
+
+def test_python_runs_with_nothing_stored():
+    """The first tool call can be execute_python, before any result is stored."""
+    assert Sandbox(mode="local").run("print(6 * 7)", {}).strip() == "42"
+
+
+def test_bedrock_temperature_rejection_race(data_dir):
+    """Both agents start at once: the other agent may already have marked the model as rejecting
+    temperature while this agent's request (sent with it) is still failing."""
+    class ValidationException(Exception):
+        pass
+
+    backend = BedrockBackend(client=None)
+
+    class Racy(StubBedrock):
+        def converse(self, **kw):
+            if "temperature" in kw["inferenceConfig"]:
+                backend.no_temperature.add(kw["modelId"])      # the other agent got there first
+                raise ValidationException("This model doesn't support the temperature field.")
+            return super().converse(**kw)
+
+    backend.client = Racy()
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(backend.run("kimi", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
+    assert res.stop == "answered", res.error
+
+
+def test_tool_event_carries_a_small_sample(data_dir):
+    rt = runtime(data_dir)
+    r = rt.call("query_db", {"db_name": "crm", "query": "SELECT * FROM big"})
+    assert r.event["sample"]["columns"] == ["x"] and len(r.event["sample"]["rows"]) == 5
+    assert len(r.event["sample"]["rows"][0][0]) <= 61
+    t = rt.call("list_db", {"db_name": "crm"})
+    assert "customers" in t.event["preview"]
+    assert "sample" not in rt.call("return_answer", {"answer": "1"}).event
+
+
+def test_bedrock_throttling_is_reported_plainly(data_dir):
+    class ThrottlingException(Exception):
+        pass
+
+    class Throttled(StubBedrock):
+        def converse(self, **kw):
+            raise ThrottlingException("Too many requests, please wait before trying again.")
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(BedrockBackend(client=Throttled()).run("kimi", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
+    assert res.stop == "throttled" and res.error.startswith("Bedrock throttled")

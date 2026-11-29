@@ -12,12 +12,14 @@ from typing import Awaitable, Callable
 from . import prompts
 from .backends.base import AgentResult, Backend, Limits
 from .config import Domain, Question
+from .live import Expected, Oracle, render
 from .replays import Recording, play
 from .sandbox import Sandbox
 from .tools import Databases, ToolRuntime
-from .verdict import verdict
+from . import custom
+from .verdict import unchecked, verdict
 
-ARMS = ("direct", "tapstate")
+ARMS = ("direct", "tapstate")     # the default pair; a run may name any two of the domain's arms
 
 
 @dataclass
@@ -28,6 +30,8 @@ class Run:
     backend: str
     comparable: bool
     mode: str = "live"            # live | replay
+    arms: tuple = ARMS
+    text: str = ""                # the question as sent, with the site's clock filled in
     started: float = field(default_factory=time.time)
     events: list[dict] = field(default_factory=list)
     done: bool = False
@@ -66,8 +70,9 @@ class Run:
 
 class RunManager:
     def __init__(self, domain: Domain, backend: Backend, limits: Limits | None = None, sandbox_mode: str | None = None,
-                 max_concurrent: int = 4, grace_s: float = 15.0, reference=None):
+                 max_concurrent: int = 4, grace_s: float = 15.0, reference=None, oracle: Oracle | None = None):
         self.domain = domain
+        self.oracle = oracle            # live expected answers; None means each question's fixed answer
         self.backend = backend
         self.limits = limits or Limits()
         self.sandbox_mode = sandbox_mode
@@ -84,11 +89,28 @@ class RunManager:
     def new_id(self) -> str:
         return uuid.uuid4().hex[:12]
 
+    def pair(self, arms=None, question: Question | None = None) -> tuple:
+        """The agents a run compares, two or three, checked against the domain's arms. Without a choice:
+        the domain's freshness_arms for a freshness question, its pair for any other."""
+        if not arms:
+            arms = self.domain.freshness_arms if question and question.freshness and self.domain.freshness_arms \
+                else self.domain.pair
+        pair = tuple(arms)
+        if len(pair) not in (2, 3) or len(set(pair)) != len(pair) or any(a not in self.domain.arms for a in pair):
+            raise ValueError(f"a run compares two or three different agents of: {', '.join(self.domain.arms)}")
+        return pair
+
+    def runnable(self, q: Question) -> bool:
+        """A question without a fixed answer needs the live checker; a visitor's own has none to check."""
+        return q.id == custom.ID or q.answer is not None or (q.live is not None and self.oracle is not None)
+
     def start(self, question_id: str, model: str, run_id: str | None = None,
-              on_done: Callable[[Run], Awaitable[None] | None] | None = None) -> Run:
-        q = self.domain.questions[question_id]
+              on_done: Callable[[Run], Awaitable[None] | None] | None = None, arms=None,
+              question: Question | None = None) -> Run:
+        """question: a visitor's own question (custom.question), instead of a prepared one by id."""
+        q = question or self.domain.questions[question_id]
         run = Run(id=run_id or self.new_id(), question=q, model=model, backend=self.backend.name,
-                  comparable=self.backend.comparable)
+                  comparable=self.backend.comparable, arms=self.pair(arms, q), text=q.text)
         self.runs[run.id] = run
         run.task = asyncio.create_task(self._execute(run, on_done))
         return run
@@ -96,7 +118,7 @@ class RunManager:
     def start_replay(self, rec: Recording, speed: float = 1.0) -> Run:
         q = self.domain.questions[rec.question_id]
         run = Run(id=self.new_id(), question=q, model=rec.model, backend=rec.backend, comparable=rec.comparable,
-                  mode="replay")
+                  mode="replay", arms=tuple(rec.pair), text=q.text)
         self.runs[run.id] = run
 
         async def go():
@@ -125,18 +147,40 @@ class RunManager:
         await run.add({"type": "queued", "position": self.waiting})
         async with self.slots:
             self.waiting -= 1
-            await run.add({"type": "started", "question": run.question.public(), "model": run.model,
-                           "backend": run.backend, "comparable": run.comparable})
+            q = run.question
+            expected, watcher, stop = None, None, asyncio.Event()
             try:
-                results = await asyncio.gather(*(self._arm(run, a) for a in ARMS))
-                arms = dict(zip(ARMS, results))
-                run.result = {"arms": arms, "verdict": verdict(run.question, arms, run.model, run.comparable,
-                                                                   self.reference(run.question.id, run.model)
-                                                                   if self.reference else None)}
+                if q.live and self.oracle:
+                    # The expected answer as the sources stand now, then watched until both agents finish.
+                    at = self.oracle.now()
+                    run.text = render(q.text, at)
+                    expected = Expected(at_load=self.oracle.at_load(q.id))
+                    expected.add(await asyncio.to_thread(self.oracle.compute, q.live, at))
+                    watcher = asyncio.create_task(self.oracle.watch(q.live, at, expected, stop))
+                elif "{now}" in q.text or "{today}" in q.text:
+                    raise RuntimeError("this question needs the live checker, which is not configured")
+                await run.add({"type": "started", "question": {**q.public(), "text": run.text}, "model": run.model,
+                               "backend": run.backend, "comparable": run.comparable, "arms": list(run.arms),
+                               "agents": {k: self.domain.arms[k].public() for k in run.arms}})
+                results = await asyncio.gather(*(self._arm(run, a) for a in run.arms))
+                if watcher:
+                    stop.set()
+                    await watcher
+                arms = dict(zip(run.arms, results))
+                if q.id == custom.ID:
+                    run.result = {"arms": arms, "verdict": unchecked(arms, run.comparable, custom.agreement(arms))}
+                    await run.add({"type": "verdict", **run.result})
+                    return
+                run.result = {"arms": arms, "verdict": verdict(q, arms, run.model, run.comparable,
+                                                               self.reference(q.id, run.model, run.arms)
+                                                               if self.reference else None,
+                                                               expected=expected)}
                 await run.add({"type": "verdict", **run.result})
             except Exception as e:
                 await run.add({"type": "error", "error": f"{type(e).__name__}: {e}"})
             finally:
+                if watcher and not watcher.done():
+                    watcher.cancel()
                 if on_done:
                     try:
                         r = on_done(run)
@@ -148,7 +192,7 @@ class RunManager:
 
     async def _arm(self, run: Run, key: str) -> dict:
         arm = self.domain.arms[key]
-        system, user = prompts.build(arm.description, run.question.text)
+        system, user = prompts.build(arm.description, run.text or run.question.text)
         tools = ToolRuntime(databases=Databases(arm.databases), sandbox=Sandbox(mode=self.sandbox_mode))
 
         async def emit(ev):

@@ -15,6 +15,8 @@ export type Question = {
   text: string;
   why: string;
   recorded: Recorded;
+  live?: boolean;        // the expected answer is computed from the live sources when a run starts
+  freshness?: boolean;   // about today's changes, which a nightly copy does not have
 };
 
 export type Model = { id: string; label: string; provider: string; tool_use: string; note: string };
@@ -25,6 +27,7 @@ export type Freshness = {
   last_write?: string;
   lag_s?: number;
   events_today?: number;
+  warehouse_loaded_at?: string | null;
 };
 
 export type Status = {
@@ -38,6 +41,7 @@ export type Status = {
   backend: string;
   comparable: boolean;
   replays: number;
+  custom?: { enabled: boolean; max_chars: number; min_chars: number };
 };
 
 export type ReplaySummary = {
@@ -49,9 +53,16 @@ export type ReplaySummary = {
   winner: string | null;
   token_ratio: number | null;
   tokens: Record<string, number>;
+  arms?: ArmKey[];
 };
 
-export type ArmKey = "direct" | "tapstate";
+export type ArmKey = "direct" | "tapstate" | "warehouse";
+/** The agents of one run, in page order: two, or three on the freshness questions. */
+export type Pair = ArmKey[];
+export const FRESHNESS_AGENTS: Pair = ["direct", "warehouse", "tapstate"];
+export const DEFAULT_PAIR: Pair = ["direct", "tapstate"];
+export const samePair = (a?: string[] | null, b?: string[] | null) =>
+  (a ?? DEFAULT_PAIR).join(",") === (b ?? DEFAULT_PAIR).join(",");
 
 export type Tokens = { input: number; output: number; cache_read: number; cache_write: number; total: number };
 
@@ -64,11 +75,18 @@ export type ArmResult = {
   tokens: Tokens;
   elapsed_s: number;
   error: string | null;
-  correct?: boolean;
+  correct?: boolean | null;    // null: a visitor's own question, which is not checked
+  stale?: boolean;
 };
 
 export type Verdict = {
   winner: ArmKey | "tie" | null;
+  checked?: boolean;           // false for a visitor's own question: no expected answer, no winner
+  agreement?: { status: "agree" | "differ" | "unknown"; note: string } | null;
+  pair?: Pair;
+  tied?: ArmKey[] | null;
+  ratios?: Record<string, { tokens: number | null; latency: number | null }>;
+  live?: { moved: boolean; values: number; at_load: string | null; error: string | null };
   why: string;
   token_ratio: number | null;
   latency_ratio: number | null;
@@ -76,6 +94,27 @@ export type Verdict = {
   context: string | null;
   comparable: boolean;
   rule: string;
+};
+
+export type CatalogTable = {
+  name: string;
+  rows: number;
+  columns: { name: string; type: string }[];
+  sample: Record<string, unknown>[];
+  featured_rows: number | null;
+  featured_total: number | null;
+  error?: string;
+};
+
+export type CatalogSystem = { id: string; label: string; engine: string; about: string; keys: string[]; tables: CatalogTable[]; error?: string };
+
+export type Catalog = {
+  domain: string;
+  built_at: string;
+  featured: { name?: string; customer_id?: string } | null;
+  systems: CatalogSystem[];
+  keys: { system: string; where: string; how: string; example: string; note?: string; state?: boolean }[];
+  state?: { label: string; engine?: string; collection?: string; about?: string; rows?: number; document?: unknown; error?: string };
 };
 
 export type RunEvent = { seq: number; t: number; type: string; arm?: ArmKey; [k: string]: unknown };
@@ -97,7 +136,8 @@ export const api = {
   models: () => get<{ backend: string; comparable: boolean; default: string; models: Model[] }>("/api/models"),
   status: (model?: string) => get<Status>("/api/status" + (model ? `?model=${encodeURIComponent(model)}` : "")),
   replays: () => get<{ replays: ReplaySummary[] }>("/api/replays"),
-  async start(body: { question_id: string; model: string; mode: "live" | "replay"; turnstile_token?: string }) {
+  data: () => get<Catalog>("/api/data"),
+  async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string; text?: string }) {
     const r = await fetch("/api/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -143,6 +183,7 @@ export const SYSTEM_LABELS: Record<string, string> = {
   crm: "CRM",
   insurance: "Insurance",
   bank_state: "Tapstate",
+  bank_warehouse: "Warehouse",
   python: "Python",
 };
 
@@ -152,6 +193,7 @@ export const GROUP_LABELS: Record<string, { short: string; long: string }> = {
   one_system: { short: "1 system", long: "One system (control)" },
   one_customer: { short: "1 customer", long: "One customer, several systems" },
   many_customers: { short: "many", long: "Many customers" },
+  freshness: { short: "today", long: "Today's changes (freshness)" },
 };
 
 export const fmt = (n: number | null | undefined) => (n == null ? "–" : Math.round(n).toLocaleString("en-US"));
