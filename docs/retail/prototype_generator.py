@@ -1,13 +1,13 @@
 """Prototype of the retail dataset generator (design stage, not the build).
 
 Generates one seeded, fully synthetic omnichannel retailer, writes it out as six source systems with
-their own key formats (all SQLite here; the build puts them on Postgres, SQLite, DuckDB and MongoDB),
+their own key formats (six SQLite files here; the build writes them as six schemas of retailsrc in Postgres),
 and checks each draft question twice: once over the canonical model in Python and once with SQL over
 the split sources only, the way the direct agent would have to. Both must agree.
 
     python3 docs/retail/prototype_generator.py [--out DIR] [--seed N]
 
-Everything here is invented by this script. No real customers, products or stores.
+Everything here is invented by this script. No real customers, products or stores. Amounts are in SGD.
 """
 from __future__ import annotations
 
@@ -20,17 +20,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
-CLOCK = datetime(2026, 11, 27, 14, 0)          # domain clock: Black Friday, 2 pm
+CLOCK = datetime(2026, 11, 27, 14, 0)          # site clock of the baseline (Asia/Singapore); the build uses the business date
 TODAY = CLOCK.date()
 N_CUSTOMERS = 1500
 STORES = [f"S{n:03d}" for n in range(1, 13)]   # canonical location codes
 DC = "DC1"
-CITIES = ["Portland", "Seattle", "Boise", "Spokane", "Eugene", "Tacoma", "Salem", "Bend", "Olympia",
-          "Bellingham", "Medford", "Yakima"]
-FIRST = ["Ava", "Liam", "Maya", "Noah", "Zoe", "Ethan", "Lena", "Owen", "Iris", "Caleb", "Nora", "Felix",
-         "Ruby", "Hugo", "Alma", "Theo", "June", "Milo", "Sage", "Ezra"]
-LAST = ["Garcia", "Nguyen", "Smith", "Patel", "Kim", "Johnson", "Okafor", "Rossi", "Silva", "Larsen",
-        "Chen", "Brown", "Haddad", "Novak", "Reyes", "Walsh"]
+CITIES = ["Orchard", "Tampines", "Jurong East", "Woodlands", "Bishan", "Bedok", "Punggol", "Clementi", "Serangoon",
+          "Toa Payoh", "Ang Mo Kio", "HarbourFront"]   # the 12 stores' neighbourhoods; customers live near one
+FIRST = ["Wei Ling", "Jun Hao", "Siti", "Arjun", "Mei Xin", "Hafiz", "Priya", "Ryan", "Nur Aisyah", "Kai Wen", "Daniel", "Hui Min",
+         "Rajesh", "Farah", "Marcus", "Shu Fen", "Ethan", "Kavitha", "Zhi Hao", "Sarah"]
+LAST = ["Tan", "Lim", "Lee", "Ng", "Wong", "Goh", "Chua", "Teo", "Koh", "Rahman", "Ismail", "Kumar", "Pillai", "Nair",
+        "Fernandez", "Ong"]
 CATS = {"apparel": ["Crew Tee", "Wool Sweater", "Rain Shell", "Chino", "Flannel Shirt", "Fleece Vest",
                     "Down Parka", "Knit Beanie"],
         "home": ["Linen Duvet", "Stoneware Mug Set", "Wool Throw", "Cast Iron Skillet", "Table Lamp",
@@ -110,7 +110,7 @@ def gen(seed: int):
         cid = f"{r.getrandbits(32):08X}"
         fn, ln = r.choice(FIRST), r.choice(LAST)
         customers.append(dict(customer_id=f"CUS-{cid}", hex=cid, name=f"{fn} {ln}",
-                              email=f"{fn.lower()}.{ln.lower()}{r.randint(1, 99)}@example.com",
+                              email=f"{fn.lower().replace(' ', '')}.{ln.lower()}{r.randint(1, 99)}@example.com",
                               city=r.choice(CITIES), home_store=r.choice(STORES),
                               member=r.random() < 0.82))
     # Loyalty
@@ -156,8 +156,8 @@ def gen(seed: int):
                         o.pickup_store = t["to_loc"]
                     line.fulfil_from = t["to_loc"] if pickup else DC
                 if st == "in_transit":
-                    line.carrier = r.choice(["UPS", "USPS", "FedEx"])
-                    line.tracking = f"1Z{r.getrandbits(40):010X}"
+                    line.carrier = r.choice(["Ninja Van", "SingPost", "J&T Express"])
+                    line.tracking = f"SG{r.getrandbits(40):010X}"
                 o.lines.append(line)
             if pickup:
                 for line in o.lines:
@@ -485,7 +485,7 @@ def questions(d, out: Path):
         "Refunds still pending more than 5 days after we received the return: how many customers are affected, how many of them are Gold-tier, and what is the total amount owed?",
         py, tuple(rows), lambda v: ["all", [["labeled", [["customers", ["count", v[0]]]]], ["labeled", [["gold", ["count", v[1]]]]], ["money", v[2], 0.5]]])
 
-    # R11 many: bonus points expiring by 2026-11-30 for members with an order still on its way
+    # R11 many: bonus points expiring in the next 3 days for members with an order still on its way
     exp = defaultdict(int)
     for e in d["ledger"]:
         if e["kind"] == "bonus" and e["expires"] and TODAY <= e["expires"] <= TODAY + timedelta(days=3):
@@ -494,11 +494,11 @@ def questions(d, out: Path):
     hit = {m: p for m, p in exp.items() if any(l.status in ("in_transit", "awaiting_stock") for o in orders_by[mem2c[m]] for l in o.lines)}
     py = (len(hit), sum(hit.values()))
     sql = q("""select count(*), sum(p) from (select l.member_no, sum(points) p from loyalty.points_ledger l join loyalty.members m using(member_no)
-        where kind='bonus' and expires_on between '2026-11-27' and '2026-11-30'
+        where kind='bonus' and expires_on between ? and ?
           and 'CUS-'||upper(m.ecom_ref) in (select customer_id from oms.orders join oms.order_lines using(order_no) where line_status in ('in_transit','awaiting_stock'))
-        group by 1)""")[0]
+        group by 1)""", TODAY.isoformat(), (TODAY + timedelta(days=3)).isoformat())[0]
     add("retail-q11", "many_customers", ["loyalty", "oms"],
-        "Customer care wants to extend bonus points that expire by 2026-11-30 for members who still have a web order on its way or waiting for stock. How many members is that, and how many points in total?",
+        "Customer care wants to extend bonus points that expire in the next 3 days (by {today} plus 3) for members who still have a web order on its way or waiting for stock. How many members is that, and how many points in total?",
         py, tuple(sql), lambda v: ["all", [["labeled", [["members", ["count", v[0]]]]], ["labeled", [["points", ["count", v[1]]]]]]])
 
     # R12 many: lines being picked at a store that has none of that item on hand
