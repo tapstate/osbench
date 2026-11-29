@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import dict_row, tuple_row
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -275,10 +275,35 @@ def answers_after(conn, names: dict[str, str]) -> dict:
     return out
 
 
+TEXT_COLUMNS = [("cbs", "transactions", "description"), ("crm", "crm_customers", "employer"),
+                ("crm", "crm_customers", "profession"), ("crm", "crm_customers", "sector"),
+                ("crm", "offers", "title"), ("crm", "offers", "detail"), ("crm", "service_requests", "description"),
+                ("insurance", "policies", "policy_name"), ("insurance", "policies", "insurer"), ("payments", "mandates", "payee"),
+                ("cbs", "customers", "comm_line1"), ("cbs", "customers", "comm_line2"), ("cbs", "accounts", "home_branch")]
+
+
+def leftovers(conn, job) -> dict:
+    """Text that still looks Indian after the conversion: per column, how many rows and a few examples."""
+    words = [re.escape(w) for w in list(job.towns) + [p for p, v in job.places.items() if v == "Singapore"]]
+    pat = re.compile(r"₹|\bRs\.?\s?\d|\bLakhs?\b|\bCrores?\b|\bUPI\b|RuPay|Rupay|\bNEFT\b|\bIMPS\b|\bRTGS\b|\bIFSC\b|"
+                     r"\bKCC\b|\bEMI\b|Pvt|\b(?:KSEB|BESCOM|MSEDCL|TNEB|BSES|Jio|Airtel|BSNL|Paytm|PhonePe|Swiggy|Zomato|"
+                     r"Flipkart|IRCTC|LIC|Ola|Rs|INR|crore|Bharat|Nigam|Mandal|Sahakari)\b|\bNagar\b|\bPuram\b|\bLayout\b|\bIndian?\b|" + "|".join(words))
+    out = {}
+    for s, t, col in TEXT_COLUMNS:
+        hits = [r["v"] for r in conn.execute(f'SELECT "{col}" AS v FROM {s}."{t}" WHERE "{col}" IS NOT NULL') if pat.search(r["v"])]
+        if hits:
+            c = Counter(hits)
+            out[f"{s}.{t}.{col}"] = {"rows": len(hits), "examples": [v for v, _ in c.most_common(15)]}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dsn", default=os.environ.get("OSB_BANKSRC_DSN"), help="banksrc, as a role that may update it")
     ap.add_argument("--dry-run", action="store_true", help="do everything, report, then roll back")
+    ap.add_argument("--reset-first", action="store_true",
+                    help="first restore the baseline (as the nightly reset does), in the same transaction; with --dry-run "
+                         "this shows the answers the converted baseline will have")
     ap.add_argument("--names-out", help="write the old-to-new name map here (JSON), for the question texts")
     a = ap.parse_args()
     if not a.dsn:
@@ -286,10 +311,16 @@ def main():
     with psycopg.connect(a.dsn, row_factory=dict_row) as conn:
         job = Job(conn)
         with conn.transaction() as tx:
+            if a.reset_first:
+                from osbench import generator as g
+                conn.row_factory = tuple_row
+                g.reset(conn)
+                conn.row_factory = dict_row
             job.run()
             report = {"version": L.VERSION, "dry_run": a.dry_run, "changed_rows": dict(job.changed),
                       "names": len(job.names), "towns": {k: v[0] for k, v in job.towns.items()}, "codes": job.codes,
-                      "samples": job.samples, "answers": answers_after(conn, job.names)}
+                      "samples": job.samples, "answers": answers_after(conn, job.names),
+                      "leftovers": leftovers(conn, job)}
             if a.dry_run:
                 raise psycopg.Rollback(tx)
     print(json.dumps(report, indent=1, ensure_ascii=False, default=str))

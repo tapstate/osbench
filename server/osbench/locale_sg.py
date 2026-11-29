@@ -257,7 +257,13 @@ WORDS = [
     (r"\bRupay\b", "NETS"), (r"\bRuPay\b", "NETS"), (r"\bRUPAY\b", "NETS"), (r"\bEMI\b", "instalment"),
     (r"\bEMIs\b", "instalments"), (r"\bPvt\.? Ltd\.?", "Pte. Ltd."), (r"\bKCC\b", "credit card"),
     (r"\bSIP\b", "RSP"), (r"\bgold loan\b", "renovation loan"), (r"\bGold Loan\b", "Renovation Loan"),
-    (r"\bLakhs?\b", "thousand"), (r"\bPAN card\b", "NRIC"), (r"\bAadhaar\b", "NRIC"),
+    (r"\bPAN card\b", "NRIC"), (r"\bAadhaar\b", "NRIC"),
+    # Indian brands and utilities that turn up in transaction descriptions
+    (r"\b(?:KSEB|BESCOM|MSEDCL|MSEB|TNEB|BSES|TPDDL|CESC|UPPCL)\b", "SP Group"), (r"\b(?:Jio|Airtel)\b", "Singtel"),
+    (r"\b(?:BSNL|Vodafone Idea|Vi)\b", "StarHub"), (r"\b(?:Paytm|PhonePe)\b", "PayLah!"), (r"\bGPay\b", "PayNow"),
+    (r"\bSwiggy\b", "GrabFood"), (r"\bZomato\b", "foodpanda"), (r"\bFlipkart\b", "Lazada"), (r"\bMyntra\b", "Zalora"),
+    (r"\bBigBasket\b", "RedMart"), (r"\bIRCTC\b", "SimplyGo"), (r"\bOla\b", "Grab"), (r"\bLIC\b", "Great Eastern"),
+    (r"\bDTH\b", "Cable TV"), (r"\bFASTag\b", "ERP"),
 ]
 
 
