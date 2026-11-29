@@ -1,0 +1,408 @@
+{
+ "question_id": "bank-q16",
+ "model": "apac.amazon.nova-pro-v1:0",
+ "model_label": "Amazon Nova Pro",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:23:27+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q16",
+    "group": "many_customers",
+    "systems": [
+     "core_banking",
+     "cards",
+     "payments"
+    ],
+    "text": "How many savings accounts have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them?",
+    "why": "The direct agent must pull rows for every matching customer from several systems and join them itself.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 89484,
+     "tapstate_median_tokens": 47521
+    }
+   },
+   "model": "apac.amazon.nova-pro-v1:0",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.76,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1792,
+    "output": 206,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1998
+   },
+   "turn_tokens": {
+    "input": 1792,
+    "output": 206,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1998
+   },
+   "text": "<thinking> To find the number of savings accounts with both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them, I need to perform the following steps:\n1. Query the database to get all savings accounts.\n2. Filter these accounts to find those with a frozen card linked to them.\n3. Further filter these accounts to find those with an active UPI_AUTOPAY mandate debiting them.\n4. Count the number of such accounts.\n\nFirst, I will query the database to get all savings accounts. Then, I will filter these accounts based on the conditions mentioned above. </thinking>\n"
+  },
+  {
+   "seq": 3,
+   "t": 1.82,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\": \"customer\", \"projection\": {\"accounts.account_id\": 1, \"accounts.account_type\": 1, \"accounts.status\": 1, \"accounts.cards\": 1, \"accounts.mandates\": 1}}",
+   "rows": 944,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 151318,
+   "context_chars": 10000,
+   "duration_s": 0.058
+  },
+  {
+   "seq": 4,
+   "t": 2.03,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1871,
+    "output": 278,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2149
+   },
+   "turn_tokens": {
+    "input": 1871,
+    "output": 278,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2149
+   },
+   "text": "<thinking> To answer this question, I need to find the number of savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them. \n\nFirst, I need to identify the savings accounts with a frozen card linked to them. This information can be found in the 'cards' table of the 'cards' database. I will query this table to get the account numbers of the savings accounts with a frozen card.\n\nNext, I need to identify the savings accounts with an active UPI_AUTOPAY mandate debiting them. This information can be found in the 'mandates' table of the 'payments' database. I will query this table to get the account numbers of the savings accounts with an active UPI_AUTOPAY mandate.\n\nFinally, I will compare the two lists of account numbers to find the intersection, which will give me the number of savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them. </thinking>\n"
+  },
+  {
+   "seq": 5,
+   "t": 2.04,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "cards",
+   "input": "SELECT account_no FROM cards WHERE status = 'frozen'",
+   "rows": 342,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 9576,
+   "context_chars": 9576,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 6,
+   "t": 2.04,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "payments",
+   "input": "SELECT debit_account FROM mandates WHERE status = 'active' AND mandate_type = 'UPI_AUTOPAY'",
+   "rows": 239,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 11233,
+   "context_chars": 10000,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 7,
+   "t": 3.55,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 15889,
+    "output": 463,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 16352
+   },
+   "turn_tokens": {
+    "input": 14018,
+    "output": 185,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 14203
+   },
+   "text": "<thinking> I have the account numbers of savings accounts with a frozen card linked to them and the account numbers of savings accounts with an active UPI_AUTOPAY mandate debiting them. \n\nNow, I need to find the intersection of these two lists to get the number of savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them. </thinking> "
+  },
+  {
+   "seq": 8,
+   "t": 3.82,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "frozen_cards = [record['account_no'] for record in var_call_1]\nupi_autopay_mandates = [record['debit_account'].split('/')[-1] for record in var_call_2]\ncommon_accounts = set(frozen_cards).intersection(set(upi_autopay_mandates))\nlen(common_accounts)",
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.276
+  },
+  {
+   "seq": 9,
+   "t": 3.89,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 8555,
+    "output": 450,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 9005
+   },
+   "turn_tokens": {
+    "input": 6763,
+    "output": 244,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 7007
+   },
+   "text": "<thinking> I have the data for all accounts. Now, I need to filter these accounts to find those with a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them. I will use Python to process the data and count the number of such accounts. </thinking> "
+  },
+  {
+   "seq": 10,
+   "t": 4.16,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "savings_accounts = [account for customer in var_call_1 for account in customer.get('accounts', []) if account.get('account_type') == 'SAVINGS']\nfrozen_card_accounts = [account for account in savings_accounts if any(card.get('status') == 'FROZEN' for card in account.get('cards', []))]\nupi_autopay_accounts = [account for account in frozen_card_accounts if any(mandate.get('type') == 'UPI_AUTOPAY' and mandate.get('status') == 'ACTIVE' for mandate in account.get('mandates', []))]\ncount = len(upi_autopay_accounts)\ncount",
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.27
+  },
+  {
+   "seq": 11,
+   "t": 4.84,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 30137,
+    "output": 552,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 30689
+   },
+   "turn_tokens": {
+    "input": 14248,
+    "output": 89,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 14337
+   },
+   "text": "<thinking> I have the number of savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them. \n\nNow, I can return the final answer. </thinking> "
+  },
+  {
+   "seq": 12,
+   "t": 4.84,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "There are 12 savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them.",
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 13,
+   "t": 4.84,
+   "arm": "direct",
+   "type": "done",
+   "answer": "There are 12 savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 3,
+   "tool_calls": 4,
+   "tokens": {
+    "input": 30137,
+    "output": 552,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 30689
+   },
+   "elapsed_s": 4.84,
+   "error": null
+  },
+  {
+   "seq": 14,
+   "t": 5.18,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 15607,
+    "output": 535,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 16142
+   },
+   "turn_tokens": {
+    "input": 7052,
+    "output": 85,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 7137
+   },
+   "text": "<thinking> I have the count of savings accounts with both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them. I will now return the answer. </thinking> "
+  },
+  {
+   "seq": 15,
+   "t": 5.18,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "The number of savings accounts with both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them is 0.",
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 16,
+   "t": 5.18,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "The number of savings accounts with both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them is 0.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 3,
+   "tool_calls": 3,
+   "tokens": {
+    "input": 15607,
+    "output": 535,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 16142
+   },
+   "elapsed_s": 5.18,
+   "error": null
+  },
+  {
+   "seq": 17,
+   "t": 5.18,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "There are 12 savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 3,
+     "tool_calls": 4,
+     "tokens": {
+      "input": 30137,
+      "output": 552,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 30689
+     },
+     "elapsed_s": 4.84,
+     "error": null,
+     "correct": false
+    },
+    "tapstate": {
+     "answer": "The number of savings accounts with both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them is 0.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 3,
+     "tool_calls": 3,
+     "tokens": {
+      "input": 15607,
+      "output": 535,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 16142
+     },
+     "elapsed_s": 5.18,
+     "error": null,
+     "correct": false
+    }
+   },
+   "verdict": {
+    "winner": null,
+    "why": "Neither agent answered correctly.",
+    "token_ratio": 1.9,
+    "latency_ratio": 0.93,
+    "expected": "80",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "There are 12 savings accounts that have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 3,
+    "tool_calls": 4,
+    "tokens": {
+     "input": 30137,
+     "output": 552,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 30689
+    },
+    "elapsed_s": 4.84,
+    "error": null,
+    "correct": false
+   },
+   "tapstate": {
+    "answer": "The number of savings accounts with both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them is 0.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 3,
+    "tool_calls": 3,
+    "tokens": {
+     "input": 15607,
+     "output": 535,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 16142
+    },
+    "elapsed_s": 5.18,
+    "error": null,
+    "correct": false
+   }
+  },
+  "verdict": {
+   "winner": null,
+   "why": "Neither agent answered correctly.",
+   "token_ratio": 1.9,
+   "latency_ratio": 0.93,
+   "expected": "80",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}

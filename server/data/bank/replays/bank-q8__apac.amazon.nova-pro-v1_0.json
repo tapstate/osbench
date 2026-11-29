@@ -1,0 +1,651 @@
+{
+ "question_id": "bank-q8",
+ "model": "apac.amazon.nova-pro-v1:0",
+ "model_label": "Amazon Nova Pro",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:18:03+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q8",
+    "group": "one_customer",
+    "systems": [
+     "core_banking",
+     "payments"
+    ],
+    "text": "For customer CUST_04B8D21C, list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates.",
+    "why": "The systems write the customer key differently, so the direct agent must map keys, but only for one customer.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 24900,
+     "tapstate_median_tokens": 16120
+    }
+   },
+   "model": "apac.amazon.nova-pro-v1:0",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.49,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1810,
+    "output": 202,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2012
+   },
+   "turn_tokens": {
+    "input": 1810,
+    "output": 202,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2012
+   },
+   "text": "<thinking> To answer the question, I need to find the active mandates that debit one of the customer's savings accounts for customer CUST_04B8D21C. I will query the bank_state database for the customer document, filter for active mandates that debit a savings account, and then calculate the total monthly amount of those mandates. </thinking>\n"
+  },
+  {
+   "seq": 3,
+   "t": 1.49,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\": \"customer\", \"filter\": {\"customer_id\": \"CUST_04B8D21C\"}, \"projection\": {\"mandates.mandate_id\": 1, \"mandates.account_id\": 1, \"mandates.amount\": 1, \"mandates.frequency\": 1, \"mandates.status\": 1, \"accounts.account_id\": 1, \"accounts.account_type\": 1}}",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 485,
+   "context_chars": 485,
+   "duration_s": 0.005
+  },
+  {
+   "seq": 4,
+   "t": 1.78,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1889,
+    "output": 242,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2131
+   },
+   "turn_tokens": {
+    "input": 1889,
+    "output": 242,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2131
+   },
+   "text": "<thinking> To solve this task, I need to find the active mandates that debit one of the customer's savings accounts. I will start by querying the 'customers' table in the 'core_banking' database to get the account IDs associated with the customer. Then, I will query the 'accounts' table to filter out the savings accounts. After that, I will query the 'mandates' table in the 'payments' database to find the active mandates that debit these savings accounts. Finally, I will calculate the total monthly amount of these mandates. </thinking>\n"
+  },
+  {
+   "seq": 5,
+   "t": 1.79,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT account_id FROM accounts WHERE customer_id = 'CUST_04B8D21C' AND account_type = 'savings'",
+   "rows": 0,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.008
+  },
+  {
+   "seq": 6,
+   "t": 1.79,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "payments",
+   "input": "SELECT mandate_id, amount, frequency FROM mandates WHERE debit_account IN (SELECT account_id FROM accounts WHERE customer_id = 'CUST_04B8D21C' AND account_type = 'savings') AND status = 'active'",
+   "ok": false,
+   "key": null,
+   "result_chars": 43,
+   "context_chars": 43,
+   "duration_s": 0.0,
+   "error": "\"OperationalError: no such table: accounts\""
+  },
+  {
+   "seq": 7,
+   "t": 2.63,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 4098,
+    "output": 317,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4415
+   },
+   "turn_tokens": {
+    "input": 2209,
+    "output": 75,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2284
+   },
+   "text": "<thinking> It seems that there was an error in querying the 'accounts' table in the 'core_banking' database. I will try to list the tables in the 'core_banking' database to verify if the 'accounts' table exists. </thinking> "
+  },
+  {
+   "seq": 8,
+   "t": 2.64,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "core_banking",
+   "input": "core_banking",
+   "rows": 6,
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 83,
+   "context_chars": 83,
+   "duration_s": 0.003
+  },
+  {
+   "seq": 9,
+   "t": 2.83,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 4102,
+    "output": 379,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4481
+   },
+   "turn_tokens": {
+    "input": 2292,
+    "output": 177,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2469
+   },
+   "text": "<thinking> The query has returned the mandates for customer CUST_04B8D21C. I need to filter out the active mandates that debit a savings account and calculate the total monthly amount. </thinking> "
+  },
+  {
+   "seq": 10,
+   "t": 3.1,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandates = var_call_1[0]['mandates']\nactive_mandates = [mandate for mandate in mandates if mandate['status'] == 'active' and mandate['account_id'].startswith('SB')]\ntotal_monthly_amount = sum(mandate['amount'] for mandate in active_mandates)\nmandate_ids = [mandate['mandate_id'] for mandate in active_mandates]\nmandate_ids, total_monthly_amount",
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.262
+  },
+  {
+   "seq": 11,
+   "t": 3.56,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 6453,
+    "output": 416,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 6869
+   },
+   "turn_tokens": {
+    "input": 2355,
+    "output": 99,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2454
+   },
+   "text": "<thinking> The 'accounts' table does exist in the 'core_banking' database. I will try to query the 'accounts' table again to get the account IDs associated with the customer. </thinking> "
+  },
+  {
+   "seq": 12,
+   "t": 3.56,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT account_id FROM accounts WHERE customer_id = 'CUST_04B8D21C' AND account_type = 'savings'",
+   "rows": 0,
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 13,
+   "t": 4.17,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 6616,
+    "output": 498,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 7114
+   },
+   "turn_tokens": {
+    "input": 2514,
+    "output": 119,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2633
+   },
+   "text": "<thinking> The Python code has executed successfully, and I have the results stored in var_call_2. I will now extract the mandate IDs and the total monthly amount from the result and format the final answer. </thinking> "
+  },
+  {
+   "seq": 14,
+   "t": 4.36,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 4,
+   "tokens": {
+    "input": 8952,
+    "output": 500,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 9452
+   },
+   "turn_tokens": {
+    "input": 2499,
+    "output": 84,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2583
+   },
+   "text": "<thinking> It seems that the customer 'CUST_04B8D21C' does not have any savings accounts. Therefore, there are no active mandates that debit one of the customer's savings accounts. I will inform the user about this. </thinking> <return_answer> There are no active mandates that debit one of the customer's savings accounts. </return_answer>"
+  },
+  {
+   "seq": 15,
+   "t": 4.36,
+   "arm": "direct",
+   "type": "done",
+   "answer": "<thinking> It seems that the customer 'CUST_04B8D21C' does not have any savings accounts. Therefore, there are no active mandates that debit one of the customer's savings accounts. I will inform the user about this. </thinking> <return_answer> There are no active mandates that debit one of the customer's savings accounts. </return_answer>",
+   "submitted": false,
+   "stop": "no_answer",
+   "turns": 4,
+   "tool_calls": 4,
+   "tokens": {
+    "input": 8952,
+    "output": 500,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 9452
+   },
+   "elapsed_s": 4.36,
+   "error": null
+  },
+  {
+   "seq": 16,
+   "t": 4.44,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandate_ids, total_monthly_amount = var_call_2\nreturn_answer(f'The active mandate ids are: {mandate_ids}. The total monthly amount of those mandates is {total_monthly_amount} INR.')",
+   "ok": false,
+   "key": null,
+   "result_chars": 152,
+   "context_chars": 152,
+   "duration_s": 0.265,
+   "error": "\"SandboxError: Traceback (most recent call last):\\n  File \\\"<stdin>\\\", line 7, in <module>\\nValueError: not enough values to unpack (expected 2, got 0)\""
+  },
+  {
+   "seq": 17,
+   "t": 5.98,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 4,
+   "tokens": {
+    "input": 9329,
+    "output": 698,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 10027
+   },
+   "turn_tokens": {
+    "input": 2713,
+    "output": 200,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2913
+   },
+   "text": "<thinking> It seems there was an error in unpacking the result. I need to re-evaluate the Python code to ensure it correctly extracts the mandate IDs and the total monthly amount. </thinking> "
+  },
+  {
+   "seq": 18,
+   "t": 6.24,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandates = var_call_1[0]['mandates']\nactive_mandates = [mandate for mandate in mandates if mandate['status'] == 'active' and mandate['account_id'].startswith('SB')]\ntotal_monthly_amount = sum(mandate['amount'] for mandate in active_mandates)\nmandate_ids = [mandate['mandate_id'] for mandate in active_mandates]\nreturn_answer(f'The active mandate ids are: {mandate_ids}. The total monthly amount of those mandates is {total_monthly_amount} INR.')",
+   "ok": false,
+   "key": null,
+   "result_chars": 140,
+   "context_chars": 140,
+   "duration_s": 0.26,
+   "error": "\"SandboxError: Traceback (most recent call last):\\n  File \\\"<stdin>\\\", line 11, in <module>\\nNameError: name 'return_answer' is not defined\""
+  },
+  {
+   "seq": 19,
+   "t": 7.62,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 5,
+   "tokens": {
+    "input": 12318,
+    "output": 871,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 13189
+   },
+   "turn_tokens": {
+    "input": 2989,
+    "output": 173,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 3162
+   },
+   "text": "<thinking> It seems there was an error because the return_answer function was not defined in the Python code. I need to correct this by directly returning the final answer within the Python code. </thinking> "
+  },
+  {
+   "seq": 20,
+   "t": 7.89,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandates = var_call_1[0]['mandates']\nactive_mandates = [mandate for mandate in mandates if mandate['status'] == 'active' and mandate['account_id'].startswith('SB')]\ntotal_monthly_amount = sum(mandate['amount'] for mandate in active_mandates)\nmandate_ids = [mandate['mandate_id'] for mandate in active_mandates]\nmandate_ids, total_monthly_amount",
+   "ok": true,
+   "key": "var_call_5",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.269
+  },
+  {
+   "seq": 21,
+   "t": 9.0,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 6,
+   "tokens": {
+    "input": 15525,
+    "output": 990,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 16515
+   },
+   "turn_tokens": {
+    "input": 3207,
+    "output": 119,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 3326
+   },
+   "text": "<thinking> The Python code has executed successfully, and I have the results stored in var_call_5. I will now extract the mandate IDs and the total monthly amount from the result and format the final answer. </thinking> "
+  },
+  {
+   "seq": 22,
+   "t": 9.27,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandate_ids, total_monthly_amount = var_call_5\nreturn_answer(f'The active mandate ids are: {mandate_ids}. The total monthly amount of those mandates is {total_monthly_amount} INR.')",
+   "ok": false,
+   "key": null,
+   "result_chars": 152,
+   "context_chars": 152,
+   "duration_s": 0.261,
+   "error": "\"SandboxError: Traceback (most recent call last):\\n  File \\\"<stdin>\\\", line 7, in <module>\\nValueError: not enough values to unpack (expected 2, got 0)\""
+  },
+  {
+   "seq": 23,
+   "t": 10.9,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 7,
+   "tokens": {
+    "input": 18931,
+    "output": 1191,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 20122
+   },
+   "turn_tokens": {
+    "input": 3406,
+    "output": 201,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 3607
+   },
+   "text": "<thinking> It seems there was an error in unpacking the result again. I need to re-evaluate the Python code to ensure it correctly extracts the mandate IDs and the total monthly amount. </thinking> "
+  },
+  {
+   "seq": 24,
+   "t": 11.17,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandates = var_call_1[0]['mandates']\nactive_mandates = [mandate for mandate in mandates if mandate['status'] == 'active' and mandate['account_id'].startswith('SB')]\ntotal_monthly_amount = sum(mandate['amount'] for mandate in active_mandates)\nmandate_ids = [mandate['mandate_id'] for mandate in active_mandates]\nreturn_answer(f'The active mandate ids are: {mandate_ids}. The total monthly amount of those mandates is {total_monthly_amount} INR.')",
+   "ok": false,
+   "key": null,
+   "result_chars": 140,
+   "context_chars": 140,
+   "duration_s": 0.267,
+   "error": "\"SandboxError: Traceback (most recent call last):\\n  File \\\"<stdin>\\\", line 11, in <module>\\nNameError: name 'return_answer' is not defined\""
+  },
+  {
+   "seq": 25,
+   "t": 12.84,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 8,
+   "tokens": {
+    "input": 22614,
+    "output": 1391,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 24005
+   },
+   "turn_tokens": {
+    "input": 3683,
+    "output": 200,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 3883
+   },
+   "text": "<thinking> It seems there was an error because the return_answer function was not defined in the Python code. I need to correct this by directly returning the final answer within the Python code. </thinking> "
+  },
+  {
+   "seq": 26,
+   "t": 13.11,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "mandates = var_call_1[0]['mandates']\nactive_mandates = [mandate for mandate in mandates if mandate['status'] == 'active' and mandate['account_id'].startswith('SB')]\ntotal_monthly_amount = sum(mandate['amount'] for mandate in active_mandates)\nmandate_ids = [mandate['mandate_id'] for mandate in active_mandates]\nprint(f'The active mandate ids are: {mandate_ids}. The total monthly amount of those mandates is {total_monthly_amount} INR.')",
+   "ok": true,
+   "key": "var_call_8",
+   "result_chars": 119,
+   "context_chars": 119,
+   "duration_s": 0.265
+  },
+  {
+   "seq": 27,
+   "t": 14.09,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 9,
+   "tokens": {
+    "input": 26593,
+    "output": 1485,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 28078
+   },
+   "turn_tokens": {
+    "input": 3979,
+    "output": 94,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4073
+   },
+   "text": "<thinking> The Python code has executed successfully, and I have the final answer. I will now format and return the answer to the user. </thinking> "
+  },
+  {
+   "seq": 28,
+   "t": 14.09,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "The active mandate ids are: ['MND29967257', 'MND19809350']. The total monthly amount of those mandates is 5399 INR.",
+   "ok": true,
+   "key": "var_call_9",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 29,
+   "t": 14.09,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "The active mandate ids are: ['MND29967257', 'MND19809350']. The total monthly amount of those mandates is 5399 INR.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 9,
+   "tool_calls": 9,
+   "tokens": {
+    "input": 26593,
+    "output": 1485,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 28078
+   },
+   "elapsed_s": 14.09,
+   "error": null
+  },
+  {
+   "seq": 30,
+   "t": 14.09,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "<thinking> It seems that the customer 'CUST_04B8D21C' does not have any savings accounts. Therefore, there are no active mandates that debit one of the customer's savings accounts. I will inform the user about this. </thinking> <return_answer> There are no active mandates that debit one of the customer's savings accounts. </return_answer>",
+     "submitted": false,
+     "stop": "no_answer",
+     "turns": 4,
+     "tool_calls": 4,
+     "tokens": {
+      "input": 8952,
+      "output": 500,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 9452
+     },
+     "elapsed_s": 4.36,
+     "error": null,
+     "correct": false
+    },
+    "tapstate": {
+     "answer": "The active mandate ids are: ['MND29967257', 'MND19809350']. The total monthly amount of those mandates is 5399 INR.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 9,
+     "tool_calls": 9,
+     "tokens": {
+      "input": 26593,
+      "output": 1485,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 28078
+     },
+     "elapsed_s": 14.09,
+     "error": null,
+     "correct": true
+    }
+   },
+   "verdict": {
+    "winner": "tapstate",
+    "why": "Only the Tapstate agent answered correctly. The direct sources agent's answer was taken from its final message; it did not submit it.",
+    "token_ratio": 0.34,
+    "latency_ratio": 0.31,
+    "expected": "MND29967257, MND19809350; 5399.00",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "<thinking> It seems that the customer 'CUST_04B8D21C' does not have any savings accounts. Therefore, there are no active mandates that debit one of the customer's savings accounts. I will inform the user about this. </thinking> <return_answer> There are no active mandates that debit one of the customer's savings accounts. </return_answer>",
+    "submitted": false,
+    "stop": "no_answer",
+    "turns": 4,
+    "tool_calls": 4,
+    "tokens": {
+     "input": 8952,
+     "output": 500,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 9452
+    },
+    "elapsed_s": 4.36,
+    "error": null,
+    "correct": false
+   },
+   "tapstate": {
+    "answer": "The active mandate ids are: ['MND29967257', 'MND19809350']. The total monthly amount of those mandates is 5399 INR.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 9,
+    "tool_calls": 9,
+    "tokens": {
+     "input": 26593,
+     "output": 1485,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 28078
+    },
+    "elapsed_s": 14.09,
+    "error": null,
+    "correct": true
+   }
+  },
+  "verdict": {
+   "winner": "tapstate",
+   "why": "Only the Tapstate agent answered correctly. The direct sources agent's answer was taken from its final message; it did not submit it.",
+   "token_ratio": 0.34,
+   "latency_ratio": 0.31,
+   "expected": "MND29967257, MND19809350; 5399.00",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}

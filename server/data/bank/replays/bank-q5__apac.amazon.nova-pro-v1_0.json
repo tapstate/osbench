@@ -1,0 +1,430 @@
+{
+ "question_id": "bank-q5",
+ "model": "apac.amazon.nova-pro-v1:0",
+ "model_label": "Amazon Nova Pro",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:17:34+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q5",
+    "group": "one_customer",
+    "systems": [
+     "core_banking",
+     "cards"
+    ],
+    "text": "Customer CUST_0FE6E9CD has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
+    "why": "The systems write the customer key differently, so the direct agent must map keys, but only for one customer.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 37634,
+     "tapstate_median_tokens": 16556
+    }
+   },
+   "model": "apac.amazon.nova-pro-v1:0",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.06,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1896,
+    "output": 114,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2010
+   },
+   "turn_tokens": {
+    "input": 1896,
+    "output": 114,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2010
+   },
+   "text": "<thinking> To find the frozen cards and their linked bank account IDs for customer CUST_0FE6E9CD, I need to follow these steps:\n1. Identify the account ID(s) associated with the customer.\n2. Use the account ID(s) to find the cards linked to these accounts.\n3. Filter the cards to find those that are frozen.\n4. Extract the card IDs and their linked account IDs from the filtered cards. </thinking>\n"
+  },
+  {
+   "seq": 3,
+   "t": 1.06,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "cards",
+   "input": "cards",
+   "rows": 2,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 26,
+   "context_chars": 26,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 4,
+   "t": 1.45,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 1817,
+    "output": 180,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1997
+   },
+   "turn_tokens": {
+    "input": 1817,
+    "output": 180,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 1997
+   },
+   "text": "<thinking> To find the frozen cards for customer CUST_0FE6E9CD, I need to query the 'customer' collection in the 'bank_state' database. I will filter the documents to find the one with the specified customer_id, and then extract the 'cards' array from that document. I will further filter this array to include only the cards that have a 'status' of 'frozen'. For each frozen card, I will extract the 'card_id' and the 'linked_account'. </thinking>\n"
+  },
+  {
+   "seq": 5,
+   "t": 1.46,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\": \"customer\", \"filter\": {\"customer_id\": \"CUST_0FE6E9CD\"}, \"projection\": {\"cards\": 1, \"_id\": 0}}",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 1008,
+   "context_chars": 1008,
+   "duration_s": 0.009
+  },
+  {
+   "seq": 6,
+   "t": 2.41,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 3961,
+    "output": 284,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4245
+   },
+   "turn_tokens": {
+    "input": 2065,
+    "output": 170,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2235
+   },
+   "text": "<thinking> The 'cards' database contains the tables 'card_controls' and 'cards'. To find the frozen cards and their linked bank account IDs for customer CUST_0FE6E9CD, I need to:\n1. Find the account ID(s) associated with the customer in the 'core_banking' database.\n2. Use the account ID(s) to find the cards linked to these accounts in the 'cards' database.\n3. Filter the cards to find those that are frozen.\n4. Extract the card IDs and their linked account IDs from the filtered cards. </thinking> "
+  },
+  {
+   "seq": 7,
+   "t": 2.48,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT account_id FROM accounts WHERE customer_id = 'CUST_0FE6E9CD'",
+   "rows": 2,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 64,
+   "context_chars": 64,
+   "duration_s": 0.07
+  },
+  {
+   "seq": 8,
+   "t": 2.54,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 4229,
+    "output": 309,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 4538
+   },
+   "turn_tokens": {
+    "input": 2412,
+    "output": 129,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2541
+   },
+   "text": "<thinking> The tool result contains the frozen cards for customer CUST_0FE6E9CD. I will extract the 'card_id' and 'linked_account' for each frozen card and format the answer as required. </thinking> "
+  },
+  {
+   "seq": 9,
+   "t": 2.93,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "frozen_cards = var_call_1[0]['cards']\nfrozen_card_details = [(card['card_id'], card['linked_account']) for card in frozen_cards if card['status'] == 'frozen']\nfrozen_card_details",
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.385
+  },
+  {
+   "seq": 10,
+   "t": 3.57,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 6278,
+    "output": 395,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 6673
+   },
+   "turn_tokens": {
+    "input": 2317,
+    "output": 111,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2428
+   },
+   "text": "<thinking> I have the account IDs associated with customer CUST_0FE6E9CD. Next, I need to find the cards linked to these accounts and filter for frozen cards. </thinking> "
+  },
+  {
+   "seq": 11,
+   "t": 3.57,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "cards",
+   "input": "SELECT card_id, account_no FROM cards WHERE account_no IN ('SB7029842045', 'CA1291297546') AND status = 'frozen'",
+   "rows": 0,
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 2,
+   "context_chars": 2,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 12,
+   "t": 4.02,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 6815,
+    "output": 412,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 7227
+   },
+   "turn_tokens": {
+    "input": 2586,
+    "output": 103,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2689
+   },
+   "text": "<thinking> The tool result contains the details of the frozen cards. I will now format the answer and return it to the user. </thinking> "
+  },
+  {
+   "seq": 13,
+   "t": 4.02,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "The frozen cards for customer CUST_0FE6E9CD are:\nCARD60216 linked to SB7029842045\nCARD35862 linked to SB7029842045",
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 14,
+   "t": 4.02,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "The frozen cards for customer CUST_0FE6E9CD are:\nCARD60216 linked to SB7029842045\nCARD35862 linked to SB7029842045",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 3,
+   "tool_calls": 3,
+   "tokens": {
+    "input": 6815,
+    "output": 412,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 7227
+   },
+   "elapsed_s": 4.02,
+   "error": null
+  },
+  {
+   "seq": 15,
+   "t": 4.61,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 4,
+   "tokens": {
+    "input": 8751,
+    "output": 465,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 9216
+   },
+   "turn_tokens": {
+    "input": 2473,
+    "output": 70,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 2543
+   },
+   "text": "<thinking> There are no frozen cards linked to the accounts of customer CUST_0FE6E9CD. I will now return the answer. </thinking> "
+  },
+  {
+   "seq": 16,
+   "t": 4.61,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "There are no frozen cards linked to the accounts of customer CUST_0FE6E9CD.",
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 17,
+   "t": 4.61,
+   "arm": "direct",
+   "type": "done",
+   "answer": "There are no frozen cards linked to the accounts of customer CUST_0FE6E9CD.",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 4,
+   "tool_calls": 4,
+   "tokens": {
+    "input": 8751,
+    "output": 465,
+    "cache_read": 0,
+    "cache_write": 0,
+    "total": 9216
+   },
+   "elapsed_s": 4.61,
+   "error": null
+  },
+  {
+   "seq": 18,
+   "t": 4.61,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "There are no frozen cards linked to the accounts of customer CUST_0FE6E9CD.",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 4,
+     "tool_calls": 4,
+     "tokens": {
+      "input": 8751,
+      "output": 465,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 9216
+     },
+     "elapsed_s": 4.61,
+     "error": null,
+     "correct": false
+    },
+    "tapstate": {
+     "answer": "The frozen cards for customer CUST_0FE6E9CD are:\nCARD60216 linked to SB7029842045\nCARD35862 linked to SB7029842045",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 3,
+     "tool_calls": 3,
+     "tokens": {
+      "input": 6815,
+      "output": 412,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 7227
+     },
+     "elapsed_s": 4.02,
+     "error": null,
+     "correct": true
+    }
+   },
+   "verdict": {
+    "winner": "tapstate",
+    "why": "Only the Tapstate agent answered correctly.",
+    "token_ratio": 1.28,
+    "latency_ratio": 1.15,
+    "expected": "CARD60216, CARD35862; CARD60216: SB7029842045; CARD35862: SB7029842045",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "There are no frozen cards linked to the accounts of customer CUST_0FE6E9CD.",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 4,
+    "tool_calls": 4,
+    "tokens": {
+     "input": 8751,
+     "output": 465,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 9216
+    },
+    "elapsed_s": 4.61,
+    "error": null,
+    "correct": false
+   },
+   "tapstate": {
+    "answer": "The frozen cards for customer CUST_0FE6E9CD are:\nCARD60216 linked to SB7029842045\nCARD35862 linked to SB7029842045",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 3,
+    "tool_calls": 3,
+    "tokens": {
+     "input": 6815,
+     "output": 412,
+     "cache_read": 0,
+     "cache_write": 0,
+     "total": 7227
+    },
+    "elapsed_s": 4.02,
+    "error": null,
+    "correct": true
+   }
+  },
+  "verdict": {
+   "winner": "tapstate",
+   "why": "Only the Tapstate agent answered correctly.",
+   "token_ratio": 1.28,
+   "latency_ratio": 1.15,
+   "expected": "CARD60216, CARD35862; CARD60216: SB7029842045; CARD35862: SB7029842045",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}
