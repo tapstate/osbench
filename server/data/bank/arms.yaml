@@ -10,6 +10,7 @@
 #   warehouse  a copy of that view made once a night at 00:00 site time (scripts/nightly.py)
 domain: bank
 pair: [direct, tapstate]
+freshness_arms: [direct, warehouse, tapstate]   # the default on freshness questions: all three side by side
 arms:
   direct:
     label: Direct sources
