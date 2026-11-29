@@ -66,12 +66,13 @@ class Run:
 
 class RunManager:
     def __init__(self, domain: Domain, backend: Backend, limits: Limits | None = None, sandbox_mode: str | None = None,
-                 max_concurrent: int = 4, grace_s: float = 15.0):
+                 max_concurrent: int = 4, grace_s: float = 15.0, reference=None):
         self.domain = domain
         self.backend = backend
         self.limits = limits or Limits()
         self.sandbox_mode = sandbox_mode
         self.grace_s = grace_s
+        self.reference = reference      # (question_id, model) -> recording summary, for the verdict's context
         self.runs: dict[str, Run] = {}
         self.slots = asyncio.Semaphore(max_concurrent)
         self.waiting = 0
@@ -129,7 +130,9 @@ class RunManager:
             try:
                 results = await asyncio.gather(*(self._arm(run, a) for a in ARMS))
                 arms = dict(zip(ARMS, results))
-                run.result = {"arms": arms, "verdict": verdict(run.question, arms, run.model, run.comparable)}
+                run.result = {"arms": arms, "verdict": verdict(run.question, arms, run.model, run.comparable,
+                                                                   self.reference(run.question.id, run.model)
+                                                                   if self.reference else None)}
                 await run.add({"type": "verdict", **run.result})
             except Exception as e:
                 await run.add({"type": "error", "error": f"{type(e).__name__}: {e}"})

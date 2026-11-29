@@ -99,7 +99,10 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
 
     def manager() -> RunManager:
         if state["manager"] is None:      # created inside the running event loop
-            state["manager"] = RunManager(dom, backend, sandbox_mode=sandbox_mode)
+            def reference(qid, model):
+                rec = replays.find(qid, model)
+                return rec.summary() if rec and rec.model == model else None
+            state["manager"] = RunManager(dom, backend, sandbox_mode=sandbox_mode, reference=reference)
         return state["manager"]
 
     def picker() -> tuple[str, list[dict]]:
