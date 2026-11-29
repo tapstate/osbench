@@ -1,0 +1,174 @@
+import asyncio
+import copy
+import json
+
+import httpx
+import pytest
+
+from conftest import DIRECT_SCRIPT, STATE_SCRIPT
+from osbench import checker
+from osbench.api import create_app
+from osbench.backends.base import Limits
+from osbench.backends.bedrock import BedrockBackend
+from osbench.backends.fake import FakeBackend
+from osbench.config import load_domain, load_models
+from osbench.runs import RunManager
+from osbench.sandbox import Sandbox
+from osbench.tools import PREVIEW_CHARS, Databases, ToolRuntime
+
+
+def runtime(data_dir, arm="direct"):
+    dom = load_domain("toy", data_dir)
+    return ToolRuntime(databases=Databases(dom.arms[arm].databases), sandbox=Sandbox(mode="local"))
+
+
+def test_checker():
+    assert checker.holds(["count", 18], "There are 18 customers.")
+    assert not checker.holds(["count", 18], "There are 180 customers.")
+    assert checker.holds(["money", 5208.9, 0.01], "Average EMI: Rs 5,208.90")
+
+
+def test_tools_query_store_and_python(data_dir):
+    rt = runtime(data_dir)
+    r = rt.call("query_db", {"db_name": "cards", "query": "SELECT * FROM cards WHERE status = 'FROZEN'"})
+    assert r.event["ok"] and r.event["rows"] == 2 and r.event["system"] == "cards"
+    assert "var_call_1" in r.text
+    py = rt.call("execute_python", {"code": "print(len(var_call_1))"})
+    assert py.event["ok"] and py.text.strip().endswith('"2\\n"')
+
+
+def test_tools_preview_and_errors(data_dir):
+    rt = runtime(data_dir)
+    big = rt.call("query_db", {"db_name": "crm", "query": "SELECT * FROM big"})
+    assert big.event["result_chars"] > PREVIEW_CHARS and big.event["context_chars"] == PREVIEW_CHARS
+    assert "too long to show in full" in big.text
+    bad = rt.call("query_db", {"db_name": "nope", "query": "SELECT 1"})
+    assert not bad.event["ok"] and "unknown database" in bad.text
+    ro = rt.call("query_db", {"db_name": "cards", "query": "DELETE FROM cards"})
+    assert not ro.event["ok"]                       # opened read-only
+    assert rt.call("list_db", {"db_name": "crm"}).event["rows"] == 2
+
+
+def test_answer_recorded(data_dir):
+    rt = runtime(data_dir)
+    r = rt.call("return_answer", {"answer": "42"})
+    assert r.answer == "42"
+
+
+def fake():
+    return FakeBackend({"cards": DIRECT_SCRIPT, "state": STATE_SCRIPT})
+
+
+def test_run_and_verdict(data_dir):
+    async def go():
+        mgr = RunManager(load_domain("toy", data_dir), fake(), sandbox_mode="local")
+        run = mgr.start("toy-1", "model-a")
+        types = [ev["type"] async for ev in run.stream()]
+        return run, types
+    run, types = asyncio.run(go())
+    assert types[0] == "queued" and types[1] == "started" and types[-1] == "verdict"
+    arms, v = run.result["arms"], run.result["verdict"]
+    assert arms["direct"]["correct"] and arms["tapstate"]["correct"]
+    assert arms["direct"]["tool_calls"] == 5 and arms["tapstate"]["tool_calls"] == 2
+    assert v["winner"] == "tapstate" and v["token_ratio"] > 1.2
+    assert "median token ratio was 5.0x" in v["context"]
+    assert v["comparable"] is False                 # fake backend: never stored as a recording
+
+
+def test_verdict_rules(data_dir):
+    from osbench.verdict import verdict
+    q = load_domain("toy", data_dir).questions["toy-1"]
+    arm = lambda ans, tok: {"answer": ans, "tokens": {"total": tok}, "elapsed_s": 10}
+    assert verdict(q, {"direct": arm("1", 1100), "tapstate": arm("1", 1000)}, "m", True)["winner"] == "tie"
+    assert verdict(q, {"direct": arm("1", 900), "tapstate": arm("7", 100)}, "m", True)["winner"] == "direct"
+    assert verdict(q, {"direct": arm(None, 9), "tapstate": arm("7", 9)}, "m", True)["winner"] is None
+    assert "No recorded runs" in verdict(q, {"direct": arm("1", 1), "tapstate": arm("1", 1)}, "other", True)["context"]
+
+
+class StubBedrock:
+    """Answers like Converse: one tool call, then return_answer."""
+    def __init__(self):
+        self.calls = []
+
+    def converse(self, **kw):
+        self.calls.append(copy.deepcopy(kw))
+        n = len(self.calls)
+        use = ({"toolUseId": "t1", "name": "query_db",
+                "input": {"db_name": "state", "query": "SELECT SUM(frozen_cards) n FROM customer WHERE segment='HNI'"}}
+               if n == 1 else {"toolUseId": "t2", "name": "return_answer", "input": {"answer": "1"}})
+        return {"output": {"message": {"role": "assistant", "content": [{"text": "ok"}, {"toolUse": use}]}},
+                "stopReason": "tool_use", "usage": {"inputTokens": 100 * n, "outputTokens": 10, "totalTokens": 0}}
+
+
+def test_bedrock_backend_loop(data_dir):
+    stub = StubBedrock()
+    events = []
+
+    async def emit(ev):
+        events.append(ev)
+
+    res = asyncio.run(BedrockBackend(client=stub).run("model-a", "sys", "q", runtime(data_dir, "tapstate"), emit,
+                                                      Limits()))
+    assert res.answer == "1" and res.stop == "answered" and res.turns == 2
+    assert res.tokens.total == 100 + 200 + 20
+    second = stub.calls[1]["messages"]
+    assert second[-1]["content"][0]["toolResult"]["toolUseId"] == "t1"
+    assert {t["toolSpec"]["name"] for t in stub.calls[0]["toolConfig"]["tools"]} == {
+        "query_db", "list_db", "execute_python", "return_answer"}
+    assert [e["type"] for e in events] == ["turn", "tool", "turn", "tool"]
+
+
+def test_bedrock_max_turns(data_dir):
+    class Loop(StubBedrock):
+        def converse(self, **kw):
+            self.calls.append(kw)
+            return {"output": {"message": {"role": "assistant", "content": [{"toolUse": {
+                "toolUseId": f"t{len(self.calls)}", "name": "list_db", "input": {"db_name": "state"}}}]}},
+                "usage": {"inputTokens": 1, "outputTokens": 1}}
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(BedrockBackend(client=Loop()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit,
+                                                        Limits(max_turns=3)))
+    assert res.stop == "max_turns" and res.answer is None and res.turns == 3
+
+
+def test_models_catalog_shipped():
+    default, models = load_models()
+    assert default in models and models[default].public
+    assert not any(m.public for m in models.values() if m.provider in ("Anthropic", "OpenAI"))
+    assert all(m.tool_use in ("good", "weak", "none") for m in models.values())
+
+
+def test_shipped_bank_domain_loads():
+    dom = load_domain("bank")
+    assert set(dom.arms) == {"direct", "tapstate"} and len(dom.questions) == 12
+    assert all(q.recorded["model"] == "claude-opus-5-5" for q in dom.questions.values())
+
+
+def test_api_end_to_end(data_dir):
+    app = create_app(backend=fake(), domain="toy", sandbox_mode="local", data_dir=data_dir)
+
+    async def go():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            qs = (await c.get("/api/questions")).json()["questions"]
+            assert qs[0]["id"] == "toy-1" and "answer" not in qs[0]
+            models = (await c.get("/api/models")).json()
+            assert models["backend"] == "fake"
+            assert (await c.post("/api/runs", json={"question_id": "nope"})).status_code == 404
+            run_id = (await c.post("/api/runs", json={"question_id": "toy-1",
+                                                      "model": models["default"]})).json()["id"]
+            seen = []
+            async with c.stream("GET", f"/api/runs/{run_id}/events") as r:
+                async for line in r.aiter_lines():
+                    if line.startswith("data:"):
+                        seen.append(json.loads(line[5:]))
+            final = (await c.get(f"/api/runs/{run_id}")).json()
+            return seen, final
+    seen, final = asyncio.run(go())
+    assert seen[-1]["type"] == "verdict" and final["done"]
+    tools = [e for e in seen if e["type"] == "tool"]
+    assert {e["arm"] for e in tools} == {"direct", "tapstate"}
+    assert all("rows" in e or e["tool"] in ("execute_python", "return_answer") for e in tools)

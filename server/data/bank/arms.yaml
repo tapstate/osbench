@@ -1,0 +1,19 @@
+# The two agents of the bank demo. Connection settings come from the environment, so the same
+# file works on a laptop and on the demo VM. ${VAR:-default} is expanded when the file is loaded.
+domain: bank
+arms:
+  direct:
+    label: Direct sources
+    description_file: descriptions/direct.txt
+    databases:
+      core_banking: {type: postgres, dsn: "${OSB_PG_DSN:-postgresql://osbench_ro:secret@127.0.0.1:55432/bank_cbs}"}
+      cards:        {type: sqlite,   path: "${OSB_BANK_DIR:-./bank-data}/cards.db"}
+      lending:      {type: duckdb,   path: "${OSB_BANK_DIR:-./bank-data}/lending.duckdb"}
+      payments:     {type: sqlite,   path: "${OSB_BANK_DIR:-./bank-data}/payments.db"}
+      crm:          {type: mongo,    uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: bank_crm}
+      insurance:    {type: duckdb,   path: "${OSB_BANK_DIR:-./bank-data}/insurance.duckdb"}
+  tapstate:
+    label: Tapstate
+    description_file: descriptions/tapstate.txt
+    databases:
+      bank_state:   {type: mongo,    uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: views, collection_alias: {customer: bank_customer}}

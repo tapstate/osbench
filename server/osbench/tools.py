@@ -1,0 +1,193 @@
+"""The four agent tools, the same for every arm: query a database, list its tables, run Python,
+return the answer.
+
+Results are handled the way the bank benchmark's harness handles them, so token counts stay
+comparable with the recorded runs: every successful result is stored under a key (var_call_<n>),
+a result longer than PREVIEW_CHARS is shown to the model only as a preview, and Python code sees
+every stored result as a variable of that name.
+
+Every database connection is read-only.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from .sandbox import Sandbox
+
+PREVIEW_CHARS = 10_000
+MAX_ROWS = 100_000
+
+TOOL_SPECS = [
+    {"name": "query_db",
+     "description": ("Execute a query (SQL or MongoDB query) on a specific database and return the result as a list "
+                     "of records. For MongoDB, `query` is a JSON string with a `collection` field and optional "
+                     "`filter`, `projection` and `limit` fields; or `collection` plus `pipeline` (a list of "
+                     "aggregation stages) to run an aggregation instead."),
+     "params": {"db_name": "The database to query.", "query": "The SQL query, or the MongoDB query as JSON."}},
+    {"name": "list_db",
+     "description": "List the tables or collections of a database.",
+     "params": {"db_name": "The database to list."}},
+    {"name": "execute_python",
+     "description": ("Run Python code in a Python 3.12 environment with pandas. Every stored result is available as "
+                     "a variable named by its storage key (a list of records). Print what you need to see."),
+     "params": {"code": "The Python code to run."}},
+    {"name": "return_answer",
+     "description": "Finish and return the final answer (plain text).",
+     "params": {"answer": "The final answer."}},
+]
+
+
+def _json(value) -> str:
+    return json.dumps(value, default=str, ensure_ascii=False)
+
+
+@dataclass
+class ToolResult:
+    text: str                 # what the model sees
+    event: dict               # what the page sees
+    answer: str | None = None
+
+
+class Databases:
+    """Opens each configured database on first use, read-only."""
+
+    def __init__(self, config: dict[str, dict]):
+        self.config = config
+        self._open: dict[str, Any] = {}
+
+    def names(self) -> list[str]:
+        return list(self.config)
+
+    def _conn(self, name: str):
+        if name not in self.config:
+            raise KeyError(f"unknown database {name!r}; databases: {', '.join(self.config)}")
+        if name not in self._open:
+            c = self.config[name]
+            t = c["type"]
+            if t == "sqlite":
+                self._open[name] = sqlite3.connect(f"file:{c['path']}?mode=ro", uri=True, check_same_thread=False)
+            elif t == "duckdb":
+                import duckdb
+                self._open[name] = duckdb.connect(c["path"], read_only=True)
+            elif t == "postgres":
+                import psycopg
+                conn = psycopg.connect(c["dsn"], autocommit=True)
+                conn.execute("SET default_transaction_read_only = on")
+                self._open[name] = conn
+            elif t == "mongo":
+                from pymongo import MongoClient
+                self._open[name] = MongoClient(c["uri"], serverSelectionTimeoutMS=5000)[c["db"]]
+            else:
+                raise ValueError(f"unknown database type {t!r}")
+        return self._open[name]
+
+    def query(self, name: str, query: str) -> list[dict]:
+        c, conn = self.config.get(name, {}), self._conn(name)
+        t = c["type"]
+        if t == "mongo":
+            q = json.loads(query)
+            coll = conn[c.get("collection_alias", {}).get(q["collection"], q["collection"])]
+            if "pipeline" in q:
+                cur = coll.aggregate(q["pipeline"])
+            else:
+                cur = coll.find(q.get("filter", {}), q.get("projection"))
+                if q.get("limit"):
+                    cur = cur.limit(int(q["limit"]))
+            return [_plain(d) for d, _ in zip(cur, range(MAX_ROWS))]
+        if t == "postgres":
+            with conn.cursor() as cur:
+                cur.execute(query)
+                cols = [d.name for d in cur.description or []]
+                return [dict(zip(cols, r)) for r in cur.fetchmany(MAX_ROWS)]
+        cur = conn.execute(query)
+        cols = [d[0] for d in cur.description or []]
+        return [dict(zip(cols, r)) for r in cur.fetchmany(MAX_ROWS)]
+
+    def list(self, name: str) -> list[str]:
+        c, conn = self.config.get(name, {}), self._conn(name)
+        t = c["type"]
+        if t == "mongo":
+            alias = {v: k for k, v in c.get("collection_alias", {}).items()}
+            names = conn.list_collection_names()
+            return sorted(alias.get(n, n) for n in names if not alias or n in alias)
+        if t == "sqlite":
+            return [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        if t == "duckdb":
+            return [r[0] for r in conn.execute("SELECT table_name FROM information_schema.tables ORDER BY 1").fetchall()]
+        with conn.cursor() as cur:
+            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1")
+            return [r[0] for r in cur.fetchall()]
+
+    def close(self):
+        for conn in self._open.values():
+            close = getattr(conn, "close", None) or getattr(getattr(conn, "client", None), "close", None)
+            if close:
+                try:
+                    close()
+                except Exception:
+                    pass
+        self._open.clear()
+
+
+def _plain(doc):
+    """A MongoDB document as plain JSON values."""
+    return json.loads(_json(doc))
+
+
+@dataclass
+class ToolRuntime:
+    """One agent run's tools and stored results."""
+    databases: Databases
+    sandbox: Sandbox
+    storage: dict[str, Any] = field(default_factory=dict)
+    n: int = 0
+
+    def call(self, name: str, args: dict) -> ToolResult:
+        self.n += 1
+        key = f"var_call_{self.n}"
+        start = time.time()
+        event = {"tool": name, "system": args.get("db_name") or ("python" if name == "execute_python" else None),
+                 "input": args.get("query") or args.get("code") or args.get("answer") or args.get("db_name")}
+        answer = None
+        try:
+            if name == "query_db":
+                result = self.databases.query(args["db_name"], args["query"])
+                event["rows"] = len(result)
+            elif name == "list_db":
+                result = self.databases.list(args["db_name"])
+                event["rows"] = len(result)
+            elif name == "execute_python":
+                result = self.sandbox.run(args["code"], self.storage)
+            elif name == "return_answer":
+                answer = str(args.get("answer") or "")
+                result = "Answer recorded."
+            else:
+                raise KeyError(f"unknown tool {name!r}")
+            ok = True
+        except Exception as e:  # the model sees the error and can recover, as in the harness
+            result, ok = f"{type(e).__name__}: {e}", False
+        serialized = _json(result)
+        if ok:
+            self.storage[key] = result
+            if len(serialized) > PREVIEW_CHARS:
+                text = (f"{name} succeeded. The result is stored as `{key}` and is too long to show in full; "
+                        f"the first {PREVIEW_CHARS} characters are:\n{serialized[:PREVIEW_CHARS]}")
+                shown = PREVIEW_CHARS
+            else:
+                text = f"{name} succeeded. The result is stored as `{key}`:\n{serialized}"
+                shown = len(serialized)
+        else:
+            shown = min(len(serialized), PREVIEW_CHARS)
+            text = f"{name} failed:\n{serialized[:PREVIEW_CHARS]}"
+        event.update(ok=ok, key=key if ok else None, result_chars=len(serialized), context_chars=shown,
+                     duration_s=round(time.time() - start, 3))
+        if not ok:
+            event["error"] = serialized[:300]
+        return ToolResult(text=text, event=event, answer=answer)
+
+    def close(self):
+        self.databases.close()

@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSBench demo mockup</title>
+<style>
+:root{--bg:#f7f7f5;--panel:#fff;--ink:#1d1d1b;--quiet:#6b6b66;--line:#e3e2dc;--direct:#b4572e;--direct-tint:#f6e9e2;--state:#2f6db5;--state-tint:#e4edf8;--good:#2e7d4f;--bad:#b3261e;--code:#f2f1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--panel:#1f1f1d;--ink:#ecebe6;--quiet:#a3a29b;--line:#34332f;--direct:#e08a63;--direct-tint:#3a2a22;--state:#7aa9e6;--state-tint:#1f2b3a;--good:#6cc28f;--bad:#f08a80;--code:#2a2a27}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px}.brand span{color:var(--quiet);font-weight:400;font-size:13px;margin-left:8px}
+.nav{display:flex;gap:14px;font-size:13px}.nav a{color:var(--quiet);text-decoration:none}.nav a.on,.nav a:hover{color:var(--ink)}
+.why{font-size:12px;color:var(--quiet);margin-top:4px}.why b{color:var(--ink);font-weight:600}
+.tip{position:absolute;z-index:10;max-width:300px;background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 12px;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.tip .n{font-size:11px;opacity:.7;margin-bottom:4px}.tip button{margin-top:8px;background:var(--bg);color:var(--ink);border:0;border-radius:6px;padding:4px 10px;font:600 12px system-ui;cursor:pointer}.tip .skip{background:none;color:var(--bg);opacity:.75;margin-left:6px}
+.hl{outline:3px solid var(--state);outline-offset:3px;border-radius:10px}
+.fresh{display:flex;gap:18px;font-size:12.5px;color:var(--quiet);align-items:center;flex-wrap:wrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.35}}
+.fresh b{color:var(--ink);font-variant-numeric:tabular-nums}
+main{max-width:1240px;margin:0 auto;padding:20px 24px 40px}
+.picker{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.picker h2{margin:0 0 10px;font-size:15px}
+.groups{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.group h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--quiet)}
+.q{display:block;width:100%;text-align:left;border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;font:inherit}
+.q:hover{border-color:var(--quiet)}.q.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.tags{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}.tag{font-size:11px;color:var(--quiet);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.runbar{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.run{background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:9px 18px;font:600 14px system-ui;cursor:pointer}
+.run:disabled{opacity:.5;cursor:default}
+.mode{font-size:12.5px;color:var(--quiet)}.mode label{margin-right:10px}
+.budget{margin-left:auto;font-size:12.5px;color:var(--quiet)}
+.chat{max-width:820px;margin:8px auto 0;text-align:center}
+.hello{font-size:26px;font-weight:650;margin:18px 0 4px}.hellosub{color:var(--quiet);font-size:14px;margin-bottom:16px}
+.composer{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 14px 10px;text-align:left;box-shadow:0 2px 14px rgba(0,0,0,.05)}
+.composer textarea{width:100%;border:0;outline:0;resize:none;background:none;color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.cbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.cbar .budget{margin-left:auto}
+.modelpick{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:5px 10px;font:13px system-ui}
+.send{width:36px;height:36px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font:700 18px system-ui;cursor:pointer}
+.send:disabled{opacity:.4;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:7px 13px;font:13.5px system-ui;cursor:pointer;text-align:left}
+.chip:hover{border-color:var(--quiet)}.chip .k{font-size:11px;color:var(--quiet);margin-right:6px;text-transform:uppercase;letter-spacing:.03em}
+.whyline{font-size:13px;color:var(--quiet);margin-top:12px;min-height:20px}.whyline b{color:var(--ink)}
+.match{font-size:13px;color:var(--quiet);margin-top:10px;text-align:left;min-height:0}.match b{color:var(--ink)}
+.bubble-u{align-self:flex-end;background:var(--code);border-radius:16px 16px 4px 16px;padding:8px 12px;max-width:85%;font-size:13.5px}
+.bubble-a{border-radius:12px;padding:2px 2px;font-size:14px}
+.bubble-a .who{font-size:12px;font-weight:600;color:var(--c);margin-bottom:2px}
+.tool{border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12.5px}
+.tool summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px;color:var(--quiet)}
+.tool summary b{color:var(--ink);font-weight:600}
+.tool pre{margin:6px 0 2px;background:var(--code);border-radius:6px;padding:6px 8px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.col{min-width:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;min-height:420px}
+.colhead{padding:12px 14px;border-bottom:1px solid var(--line);border-top:4px solid var(--c);border-radius:10px 10px 0 0}
+.colhead .name{font-weight:700;font-size:15px;color:var(--c)}
+.colhead .sub{font-size:12px;color:var(--quiet)}
+.counters{display:flex;gap:16px;margin-top:8px;font-variant-numeric:tabular-nums}
+.counters div{font-size:11.5px;color:var(--quiet)}.counters b{display:block;font-size:18px;color:var(--ink)}
+.steps{padding:12px 14px;display:flex;flex-direction:column;gap:8px;overflow:auto;max-height:440px}
+.step{border:1px solid var(--line);border-radius:8px;padding:8px 10px;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(4px)}}
+.step .top{display:flex;justify-content:space-between;font-size:12px;color:var(--quiet);gap:8px}
+.step .sys{font-weight:600;color:var(--ink)}
+.step pre{margin:6px 0 4px;background:var(--code);border-radius:6px;padding:6px 8px;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.size{font-size:12px;color:var(--quiet)}.size b{color:var(--ink)}
+.bar{height:5px;border-radius:3px;background:var(--c);opacity:.55;margin-top:4px}
+.think{font-size:12.5px;color:var(--quiet);font-style:italic}
+.empty{color:var(--quiet);font-size:13px;padding:28px 6px;text-align:center}
+.verdict{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;display:none}
+.verdict.show{display:block;animation:in .3s ease}
+.verdict h2{margin:0 0 4px;font-size:18px}.verdict .why{color:var(--quiet);font-size:13px;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);font-size:13.5px}
+th{font-size:12px;color:var(--quiet);font-weight:600}
+td.num{text-align:right}th.num{text-align:right}
+.ok{color:var(--good);font-weight:600}.no{color:var(--bad);font-weight:600}
+.win{font-weight:700}
+.ctx{font-size:12.5px;color:var(--quiet);margin-top:10px}
+.note{font-size:12px;color:var(--quiet);margin-top:18px;text-align:center}
+@media (max-width:820px){.groups,.cols{grid-template-columns:1fr}header,main{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><a href="index.html" style="color:inherit;text-decoration:none">OSBench</a> <span>Same question, two agents, different data</span></div>
+  <nav class="nav"><a href="index.html">Home</a><a href="demo.html" class="on">Demo</a><a href="methods.html">Methods</a><a href="#" id="tourbtn">Guided tour</a></nav>
+  <div class="fresh">
+    <span id="t-fresh"><span class="dot"></span>Sources changing live</span>
+    <span>Last source write <b id="lastw">13:02:41</b></span>
+    <span>Tapstate behind sources by <b id="lag">0.6 s</b></span>
+    <span>Events today <b id="evt">47,912</b></span>
+  </div>
+</header>
+<main>
+  <section class="chat" id="t-picker">
+    <div class="hello">Ask the bank's agents a question</div>
+    <div class="hellosub">Both agents get your question at the same moment. One reads the six source systems, one reads Tapstate.</div>
+    <form class="composer" id="composer" onsubmit="return false">
+      <textarea id="ask" rows="2" placeholder="Ask about the bank's customers, accounts, cards, loans…"></textarea>
+      <div class="cbar">
+        <select id="model" class="modelpick" aria-label="Model" title="Both agents use the model you pick">
+          <optgroup label="Good at tool use">
+            <option value="nova-pro" selected>Amazon Nova Pro</option>
+            <option value="llama4">Llama 4 Maverick</option>
+            <option value="mistral-large">Mistral Large</option>
+            <option value="deepseek-v3">DeepSeek V3.1</option>
+            <option value="qwen3">Qwen3 235B</option>
+            <option value="qwen3-coder">Qwen3 Coder 480B</option>
+          </optgroup>
+          <optgroup label="Weaker at tool use (may not finish)">
+            <option value="nova-lite">Amazon Nova Lite</option>
+            <option value="llama33">Llama 3.3 70B</option>
+          </optgroup>
+        </select>
+        <span class="mode"><label><input type="radio" name="m" checked> Live</label><label><input type="radio" name="m"> Instant replay</label></span>
+        <span class="budget">$21.40 of $30 left today · 4 of 5 runs left</span>
+        <button class="send" id="run" title="Send to both agents" aria-label="Send">&#8593;</button>
+      </div>
+    </form>
+    <div class="match" id="match"></div>
+    <div class="chips" id="groups"></div>
+    <div class="whyline" id="whyline"></div>
+  </section>
+
+  <section class="cols">
+    <div class="col" style="--c:var(--direct)" id="t-direct">
+      <div class="colhead"><div class="name">Direct sources</div><div class="sub">Six databases: Postgres, SQLite, DuckDB, MongoDB, each with its own key format</div>
+        <div class="counters" id="t-tokens"><div>Tokens<b id="d-tok">0</b></div><div>Turns<b id="d-turn">0</b></div><div>Queries<b id="d-q">0</b></div><div>Time<b id="d-t">0.0 s</b></div></div></div>
+      <div class="steps" id="d-steps"><div class="empty">Ask a question above</div></div>
+    </div>
+    <div class="col" style="--c:var(--state)">
+      <div class="colhead"><div class="name">Tapstate</div><div class="sub">One MongoDB collection, one document per customer, kept current from the six sources</div>
+        <div class="counters"><div>Tokens<b id="s-tok">0</b></div><div>Turns<b id="s-turn">0</b></div><div>Queries<b id="s-q">0</b></div><div>Time<b id="s-t">0.0 s</b></div></div></div>
+      <div class="steps" id="s-steps"><div class="empty">Ask a question above</div></div>
+    </div>
+  </section>
+  <p class="note" style="margin-top:8px" id="samemodel">Same model (Amazon Nova Pro on AWS Bedrock), same prompt and tools. Only the data differs.</p>
+
+  <section class="verdict" id="verdict">
+    <h2 id="v-title"></h2>
+    <div class="why" id="v-why"></div>
+    <table>
+      <thead><tr><th></th><th>Direct sources</th><th>Tapstate</th><th class="num">Ratio</th></tr></thead>
+      <tbody id="v-body"></tbody>
+    </table>
+    <div class="ctx" id="v-ctx"></div>
+  </section>
+  <p class="note">Mockup with illustrative steps. Token totals match medians from recorded runs of the same question.</p>
+</main>
+<script>
+const QS=[
+ {g:'One system (control)',t:'How many credit cards are currently frozen?',sys:['cards'],why:'One table in one system, so neither side has joining to do. Expect a tie.',ans:'102',D:15100,S:15300,dt:14,st:14,med:'1.0x'},
+ {g:'One system (control)',t:'Total outstanding across all home loans',sys:['lending'],why:'A single sum in lending. Expect a tie.',ans:'₹462,482,291.67',D:15400,S:15900,dt:15,st:15,med:'1.0x'},
+ {g:'One customer',t:"Customer CUST_0FE6E9CD's frozen cards and the accounts they link to",sys:['core banking','cards'],why:'Cards and core banking write the customer key differently; direct must map them, Tapstate has one record.',ans:'CARD60216, CARD35862',D:37600,S:16600,dt:24,st:15,med:'2.3x'},
+ {g:'One customer',t:"Customer CUST_08796420's balances, cards not frozen and loan outstanding",sys:['core banking','cards','lending','CRM'],why:'Four systems, but only one customer: little data to pull, so the gap stays modest.',ans:'see trace',D:27400,S:16300,dt:22,st:15,med:'1.7x'},
+ {g:'Many customers',t:'HNI customers with a home loan and a paused mandate',sys:['CRM','lending','payments','core banking'],why:'Direct must pull every HNI customer, home loan and paused mandate, then match keys across four systems.',ans:'18',D:108700,S:21500,dt:38,st:16,med:'5.1x'},
+ {g:'Many customers',t:'Total loan outstanding per customer segment',sys:['CRM','lending'],why:'Every loan in the bank must be tied to its customer segment in another system.',ans:'by segment',D:105200,S:16400,dt:31,st:14,med:'6.4x'},
+ {g:'Many customers',t:'Customers holding a deposit, a loan, a policy and a credit card',sys:['core banking','lending','insurance','cards'],why:'Four product lists across four systems, intersected for every customer.',ans:'59',D:191100,S:30900,dt:44,st:19,med:'6.2x'}
+];
+let sel=4;
+const groups={};QS.forEach((q,i)=>{(groups[q.g]=groups[q.g]||[]).push(i)});
+const G=document.getElementById('groups'),ASK=document.getElementById('ask');
+function pick(i){sel=i;ASK.value=QS[i].t;document.getElementById('whyline').innerHTML='<b>Why this one?</b> '+QS[i].why;document.getElementById('match').innerHTML=''}
+const KIND={'One system (control)':'1 system','One customer':'1 customer','Many customers':'many'};
+QS.forEach((q,i)=>{const b=document.createElement('button');b.type='button';b.className='chip';b.innerHTML='<span class="k">'+KIND[q.g]+'</span>'+q.t;b.onclick=()=>pick(i);G.appendChild(b)});
+pick(sel);
+// Free text maps to the closest prepared question (live runs are limited to prepared questions)
+const STOP=new Set('the a an of and or in on to for with what how many is are their them which who customer customers'.split(' '));
+const words=t=>t.toLowerCase().replace(/[^a-z0-9_ ]/g,' ').split(/\s+/).filter(w=>w&&!STOP.has(w));
+function closest(t){const w=new Set(words(t));let best=0,bi=-1;QS.forEach((q,i)=>{const qw=words(q.t+' '+q.sys.join(' '));const sc=qw.filter(x=>w.has(x)).length/Math.max(1,qw.length);if(sc>best){best=sc;bi=i}});return best>0.15?bi:-1}
+ASK.addEventListener('input',()=>{const t=ASK.value.trim();if(!t){document.getElementById('match').innerHTML='';return}
+ const exact=QS.findIndex(q=>q.t===t);if(exact>=0)return;const i=closest(t);
+ document.getElementById('match').innerHTML=i>=0?'Live runs use prepared questions so answers can be checked. Closest match: <b>'+QS[i].t+'</b> <a href="#" id="usem">Use this</a>':'Live runs use prepared questions so answers can be checked. Pick one of the suggestions below.';
+ const u=document.getElementById('usem');if(u)u.onclick=e=>{e.preventDefault();pick(i)}});
+
+function directSteps(q){const out=[];const n=q.D>60000?7:q.D>25000?4:2;
+ const lib=[
+  ['core banking','list_tables()',null,'12 tables',420],
+  ['CRM','SELECT cust_ref, segment FROM crm.customers WHERE segment = \'HNI\'',212,'8,904 chars',8904],
+  ['lending','SELECT borrower_id, product, outstanding FROM loans WHERE product = \'HOME\'',388,'15,210 chars',15210],
+  ['payments','db.mandates.find({status:"PAUSED"},{payer_acct:1,payee:1})',604,'21,640 chars',21640],
+  ['core banking','SELECT account_id, customer_id FROM accounts',1306,'38,120 chars',38120],
+  ['python','map CRM C-00123 and lending B/0123 keys onto CUST_ ids, join',null,'1,880 chars',1880],
+  ['python','intersect the three sets, count distinct customers',null,'96 chars',96]];
+ for(let i=0;i<n;i++)out.push(lib[i]);return out}
+function stateSteps(q){return [
+  ['Tapstate','describe collection bank_customer',null,'2,310 chars',2310],
+  ['Tapstate',q.D>60000?'db.bank_customer.countDocuments({segment:"HNI", "loans.product":"HOME", "mandates.status":"PAUSED"})':'db.bank_customer.find({customer_id:"…"},{accounts:1,cards:1,loans:1})',q.D>60000?1:1,q.D>60000?'4 chars':'3,104 chars',q.D>60000?4:3104]]}
+
+function stepEl(s,c){const e=document.createElement('details');e.className='tool';
+ const w=Math.max(3,Math.min(100,s[4]/400));
+ e.innerHTML='<summary><span>'+(s[0]==='python'?'Ran ':'Queried ')+'<b>'+s[0]+'</b>'+(s[2]!=null?' · '+s[2].toLocaleString()+(s[2]===1?' row':' rows'):'')+'</span><span>+'+s[3]+'</span></summary><pre>'+s[1].replace(/</g,'&lt;')+'</pre><div class="bar" style="width:'+w+'%"></div>';
+ e.open=true;return e}
+function play(side,steps,total,secs,done){const box=document.getElementById(side+'-steps');box.innerHTML='';const ub=document.createElement('div');ub.className='bubble-u';ub.textContent=QS[sel].t;box.appendChild(ub);
+ const tok=document.getElementById(side+'-tok'),turn=document.getElementById(side+'-turn'),qq=document.getElementById(side+'-q'),tt=document.getElementById(side+'-t');
+ const k=steps.length+1,ms=secs*1000/ (k) /4; let i=0,t0=performance.now();
+ const clock=setInterval(()=>{tt.textContent=((performance.now()-t0)/250).toFixed(1)+' s'},100);
+ function next(){if(i<steps.length){const th=document.createElement('div');th.className='think';th.textContent='Thinking…';box.appendChild(th);
+   setTimeout(()=>{th.remove();box.appendChild(stepEl(steps[i],side));box.scrollTop=box.scrollHeight;i++;
+     tok.textContent=Math.round(total*i/k).toLocaleString();turn.textContent=i;qq.textContent=i;setTimeout(next,ms*0.4)},ms*0.6)}
+  else{const a=document.createElement('div');a.className='bubble-a';a.innerHTML='<div class="who">'+(side==='d'?'Direct sources agent':'Tapstate agent')+'</div>The answer is <b>'+QS[sel].ans+'</b>.';box.appendChild(a);
+   tok.textContent=total.toLocaleString();turn.textContent=k;clearInterval(clock);tt.textContent=secs+' s';done()}}
+ next()}
+
+document.getElementById('run').onclick=()=>{const q=QS[sel];const btn=document.getElementById('run');btn.disabled=true;document.getElementById('verdict').classList.remove('show');
+ let n=0;const fin=()=>{if(++n===2){btn.disabled=false;verdict(q)}};
+ play('d',directSteps(q),q.D,q.dt,fin);play('s',stateSteps(q),q.S,q.st,fin)};
+
+function verdict(q){const r=q.D/q.S;const tie=r<1.2;
+ document.getElementById('v-title').textContent=tie?'Tie: both correct, about the same tokens':'Tapstate wins: both correct, '+r.toFixed(1)+'x fewer tokens';
+ document.getElementById('v-why').textContent='Rule: a correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie.';
+ const dk=directSteps(q).length+1,sk=3;
+ const rows=[['Correct','<span class="ok">Yes</span> ('+q.ans+')','<span class="ok">Yes</span> ('+q.ans+')',''],
+  ['Tokens',q.D.toLocaleString(),q.S.toLocaleString(),r.toFixed(1)+'x'],
+  ['Latency',q.dt+' s',q.st+' s',(q.dt/q.st).toFixed(1)+'x'],
+  ['Turns',dk,sk,(dk/sk).toFixed(1)+'x'],
+  ['Systems queried',q.sys.length,'1','']];
+ document.getElementById('v-body').innerHTML=rows.map(x=>'<tr><td>'+x[0]+'</td><td'+(!tie&&x[0]==='Tokens'?'':'')+'>'+x[1]+'</td><td class="'+(!tie&&x[0]==='Tokens'?'win':'')+'">'+x[2]+'</td><td class="num">'+x[3]+'</td></tr>').join('');
+ const mdl=document.getElementById('model');const ml=mdl.options[mdl.selectedIndex].text;document.getElementById('v-ctx').textContent='Model: '+ml+'. No recorded runs of this question with '+ml+' yet; with Claude Opus 5.5, 5 recorded runs gave a median token ratio of '+q.med+'. Data checked at run start, 13:02:41; the answer did not change during the run.';
+ document.getElementById('verdict').classList.add('show');document.getElementById('verdict').scrollIntoView({behavior:'smooth',block:'nearest'})}
+
+let ev=47912;setInterval(()=>{ev+=Math.floor(Math.random()*3)+1;document.getElementById('evt').textContent=ev.toLocaleString();
+ const d=new Date(Date.UTC(2026,10,29,13,2,41)+ (ev-47912)*1000);document.getElementById('lastw').textContent=d.toISOString().slice(11,19);
+ document.getElementById('lag').textContent=(0.4+Math.random()*0.5).toFixed(1)+' s'},1000);
+
+const TOUR=[
+ ['t-picker','Ask a question','Type like you would to any chat assistant, or tap a suggestion. Live runs use prepared questions so every answer can be checked; typed text is matched to the closest one. We picked one that needs four systems.'],
+ ['t-direct','Two agents, same brain','Both columns run the same model, prompt and tools. The left one reads the six source systems; the right one reads Tapstate\'s single, pre-joined copy.'],
+ ['t-tokens','Why tokens climb','Every row an agent reads lands in its context and is re-read on every later turn. Pulling whole tables from several systems is what makes the left counter climb.'],
+ ['t-fresh','Live data','The sources change all day. This shows how far Tapstate is behind them, usually under a second, so its answers are current.'],
+ ['run','Then the verdict','Press Run. When both finish, a correct answer beats a wrong one; if both are right, the one using 1.2x fewer tokens or better wins, otherwise it is a tie.']];
+let ti=-1,tipEl=null;
+function tourStep(){document.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));if(tipEl)tipEl.remove();ti++;
+ if(ti>=TOUR.length){try{localStorage.setItem('osb-tour','done')}catch(e){};return}
+ const [id,h,t]=TOUR[ti];const el=document.getElementById(id);el.classList.add('hl');el.scrollIntoView({block:'center'});
+ const r=el.getBoundingClientRect();tipEl=document.createElement('div');tipEl.className='tip';
+ tipEl.innerHTML='<div class="n">'+(ti+1)+' of '+TOUR.length+'</div><b>'+h+'</b><div>'+t+'</div><button id="tn">'+(ti<TOUR.length-1?'Next':'Got it')+'</button><button class="skip" id="ts">Skip tour</button>';
+ document.body.appendChild(tipEl);
+ const top=window.scrollY+r.bottom+10, left=Math.min(window.scrollX+r.left, window.innerWidth-320);
+ tipEl.style.top=top+'px';tipEl.style.left=Math.max(12,left)+'px';
+ document.getElementById('tn').onclick=tourStep;document.getElementById('ts').onclick=()=>{ti=TOUR.length;tourStep()}}
+document.getElementById('tourbtn').onclick=e=>{e.preventDefault();ti=-1;tourStep()};
+let seen=null;try{seen=localStorage.getItem('osb-tour')}catch(e){}
+if(!seen||location.hash==='#tour')setTimeout(()=>{ti=-1;tourStep()},400);
+document.getElementById('model').onchange=e=>{const t=e.target.options[e.target.selectedIndex].text;document.getElementById('samemodel').textContent='Same model ('+t+' on AWS Bedrock), same prompt and tools. Only the data differs.'};
+</script>
+</body>
+</html>

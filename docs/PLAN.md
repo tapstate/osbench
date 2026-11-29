@@ -56,7 +56,7 @@ The two columns differ only in the data their tools reach; everything else is he
 | Description given | Each source's tables, no join hints | The collection's fields and guarantees, no per-question hints |
 | Same in both | Model, system prompt, tools (query a database, list tables, run Python, submit answer), turn and time limits | |
 
-The launch model is Claude Opus 5.5 on AWS Bedrock; the recorded runs used the same model. A model picker can follow once the costs are known.
+Visitors pick the model from a list of Bedrock models (see Model backend); both agents always use the same one.
 
 ## Source change generator
 
@@ -126,14 +126,32 @@ The connection to the model is switchable, set by one setting in the Run API, so
 
 | Backend | Used for | Token numbers |
 | --- | --- | --- |
-| AWS Bedrock (Claude Opus 5.5) | The public site, and every number we publish | Real: the counts Bedrock reports for each call |
+| AWS Bedrock, model picked by the visitor | The public site, and every number we publish | Real: the counts Bedrock reports for each call |
 | Claude Code headless mode, signed in with a Claude subscription | Local development and personal testing only, never the public site | Not comparable: Claude Code adds its own instructions and tool definitions to every turn, so the page labels these runs "dev backend, tokens not comparable" and they never enter the replay library |
+
+### Model picker
+
+Visitors pick the model, and both agents use it. The public picker lists common Bedrock models and leaves out Claude and OpenAI models on cost. The catalog is `server/data/models.yaml`; every entry is confirmed with `server/scripts/check_models.py` (it lists the account's models and runs a one-tool probe) before it goes live, since model ids vary by region.
+
+| Model | Tool use for these agents | In the public picker |
+| --- | --- | --- |
+| Amazon Nova Pro (default) | Good | Yes |
+| Llama 4 Maverick | Good | Yes |
+| Mistral Large | Good | Yes |
+| DeepSeek V3.1 | Good | Yes |
+| Qwen3 235B, Qwen3 Coder 480B | Good | Yes |
+| Amazon Nova Lite, Llama 3.3 70B | Weak: often stalls or never submits an answer on many-customer questions | Yes, grouped as "may not finish" |
+| Amazon Nova Micro, Cohere Command R+ | Weak | No |
+| DeepSeek R1 | None: no tool use in Converse | No |
+| Claude Opus 5.5 | Good | No: kept only for recording and checks |
+
+Every recorded median so far was made with Claude Opus 5.5 and the benchmark harness's own prompt. The verdict card names the model of the run, and it compares with a recorded median only when one exists for that same model and question; otherwise it says there is none yet. Recordings per model build up from live runs.
 
 Both backends get the same prompt, tools and data. Heavy testing on the subscription backend runs into the plan's usage limits, because many-customer questions use 100k tokens or more per run, so ratio checks are done on Bedrock.
 
 ## Cost and abuse controls
 
-Each comparison runs two real agents and costs about $0.10–0.40 at Opus list price on Bedrock, so a public page needs a budget and a fallback. Proposed: live runs on a shared daily budget, and a clearly labelled recorded replay when the budget is used up.
+Each comparison runs two real agents and costs about $0.10–0.40 at Claude Opus list price on Bedrock, and much less with the models in the public picker, so a public page needs a budget and a fallback. Proposed: live runs on a shared daily budget, and a clearly labelled recorded replay when the budget is used up.
 
 | Mode | When | Who pays |
 | --- | --- | --- |
