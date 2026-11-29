@@ -7,7 +7,9 @@ Status: proposed, 2026-11-29.
 The app is a public, always-on demo. A visitor picks a prepared question, the same question goes to two agents at once, and the page shows each agent's queries as they happen and then a side-by-side verdict. It is not a benchmark runner: there are no batch runs, no submissions and no leaderboard.
 
 - **Phase 1:** the bank dataset (six source systems), a list of prepared questions about one customer or many, and two agents: one reading the sources directly, one reading Tapstate's consolidated record.
-- **Phase 2:** more agents to pick from (consolidated but not pre-joined, nightly warehouse, optimized direct sources) and more industries (manufacturing, retail, hospitality).
+- **Phase 2:** more agents to pick from (consolidated but not pre-joined, nightly warehouse, optimized direct sources) and two more industries: hospitality and retail.
+
+The site will live at osbench.tapstate.com, and both agents call Claude through AWS Bedrock.
 
 What visitors should expect, from 1,080 recorded bank runs: about the same tokens on single-system questions, 1.5–2.3x fewer for Tapstate on one customer across several systems, and 1.8–6.4x fewer on questions about many customers. The demo shows ties and losses as they happen.
 
@@ -42,7 +44,7 @@ The launch list is 12 of the 24 questions, chosen so visitors see the whole rang
 | Many customers | Total loan outstanding per customer segment | 2 | 105.2k | 16.4k | 6.4x |
 | Many customers | Customers holding a deposit, a loan, a policy and a credit card | 4 | 191.1k | 30.9k | 6.2x |
 
-The data stays static in Phase 1, so every answer can be checked against a fixed expected value. A replayed business day (for the warehouse comparison) comes in Phase 2. Before launch, the bank dataset's license must be confirmed to allow showing its records on a public site.
+The sources keep changing while visitors watch, driven by the change generator below, so answers are checked against the data at the moment of the run rather than a fixed value. Before launch, the bank dataset's license must be confirmed to allow showing its records on a public site.
 
 ## The two agents
 
@@ -54,7 +56,28 @@ The two columns differ only in the data their tools reach; everything else is he
 | Description given | Each source's tables, no join hints | The collection's fields and guarantees, no per-question hints |
 | Same in both | Model, system prompt, tools (query a database, list tables, run Python, submit answer), turn and time limits | |
 
-The launch model is Claude Opus 5.5, which made all the recorded runs. A model picker can follow once the costs are known.
+The launch model is Claude Opus 5.5 on AWS Bedrock; the recorded runs used the same model. A model picker can follow once the costs are known.
+
+## Source change generator
+
+The sources keep changing all day, so the demo shows that the consolidated state stays current, not just that it is cheaper. A generator writes realistic business events into the six source systems, and Tapstate picks them up by change capture.
+
+| System | Events written | Rate (proposed) |
+| --- | --- | --- |
+| Core banking | Debits and credits with updated balances, new fixed or recurring deposits | About 1 per second |
+| Cards | Card freezes and unfreezes, credit limit use | About 1 per minute |
+| Payments | Mandates created, paused, resumed and executed | About 1 per minute |
+| Lending | EMI payments that lower outstanding amounts, new loans | A few per hour |
+| CRM | Service requests opened and closed, segment changes | A few per hour |
+| Insurance | Premium payments, new policies | A few per hour |
+
+How it fits the demo:
+
+- **Rules keep data valid.** Every event goes through the source's own rules (a debit never takes a balance below zero, a frozen card stays linked to its account), so the six systems stay consistent with each other.
+- **Expected answers are computed at run time.** When a comparison starts, the checker computes the expected answer from the sources at that instant. If the data an answer depends on changes during the run, both the start and the end value are accepted and the verdict card says the data moved.
+- **Freshness is shown on the page.** A small readout shows the generator's latest write and Tapstate's lag behind it (measured on bank at p50 0.54 s, p99 0.97 s).
+- **Data stays bounded.** The sources reset to the published baseline every night at 00:00 site time, and the generator starts again from there. The same reset is the nightly warehouse's load time in Phase 2.
+- **Reproducible.** The generator is seeded, so a recorded run can be replayed against the same sequence of events.
 
 ## Live view and the verdict
 
@@ -91,24 +114,25 @@ flowchart TB
   API -->|same question, same moment| T["Tapstate agent"]
   D -->|read-only queries| S["Source systems<br/>six databases, own key formats"]
   T -->|read-only queries| V["Tapstate view<br/>one document per customer, kept current"]
+  G["Change generator<br/>business events all day"] -->|writes| S
   S -->|CDC| V
 ```
 
-Everything runs on one VM with Docker Compose: the Run API, the six source databases, MongoDB and Tapstate, and the Python sandbox. The Run API calls the model provider for both agents. The page is static and can sit on a CDN, so it stays up even while the VM is down for an update, and falls back to replays.
+Everything runs on one EC2 VM, in the same AWS region as Bedrock, with Docker Compose: the Run API, the six source databases, MongoDB and Tapstate, and the Python sandbox. The Run API calls Claude on AWS Bedrock for both agents, with an IAM role on the VM, so no API key is stored in the app. The page is static and can sit on a CDN, so it stays up even while the VM is down for an update, and falls back to replays.
 
 ## Cost and abuse controls
 
-Each comparison runs two real agents and costs about $0.10–0.40 at Opus list price, so a public page needs a budget and a fallback. Proposed: live runs on a shared daily budget, and a clearly labelled recorded replay when the budget is used up.
+Each comparison runs two real agents and costs about $0.10–0.40 at Opus list price on Bedrock, so a public page needs a budget and a fallback. Proposed: live runs on a shared daily budget, and a clearly labelled recorded replay when the budget is used up.
 
 | Mode | When | Who pays |
 | --- | --- | --- |
-| Live | Default, while the day's budget lasts | Project budget (proposed about $20 a day, about 50–200 comparisons) |
+| Live | Default, while the day's budget lasts | Project budget, $30 a day (about 75–300 comparisons) |
 | Recorded replay | Budget used up, or the visitor picks "instant"; plays a stored run at real speed, labelled as recorded | Nobody |
-| Your own key | Optional, for visitors who want unlimited live runs | The visitor; the key stays in the browser session, is used for that run only, and is never stored or logged |
 
 Controls on every live run:
 
 - **Prepared questions only in Phase 1.** No free-text input, which removes most prompt-injection and abuse paths.
+- **Bedrock spend alarm:** an AWS Budgets alert at the $30 daily cap, as a backstop to the app's own counter.
 - **Bot check and per-visitor limit:** a Turnstile-style check, then 5 live comparisons per visitor per day.
 - **Bounded runs:** 20 turns or 120 seconds per agent, and at most 4 comparisons at once; extra visitors wait in a queue with their position shown.
 - **Read-only data:** agents connect with read-only users to databases holding only the demo data.
@@ -127,27 +151,32 @@ Phase 2 turns the two fixed columns into two pickers: the visitor chooses any tw
 | Tapstate, pre-joined | One document per customer (Phase 1) | The consolidated case |
 | Nightly warehouse | The pre-joined data as of 00:00 | Staleness: needs a replayed business day and a clock on the page |
 
-The warehouse agent is the one that needs new machinery: the sources must change during the day, so Phase 2 adds a replay of a business day into the sources and a "current time" on the page. The bank freshness experiments already have this replay.
+The warehouse agent reuses Phase 1's change generator: it is loaded once at 00:00, so by mid-day the page can show its answers drifting from the live sources while the Tapstate agent keeps up.
 
-Industries, in proposed order:
+Industries in Phase 2 are **hospitality** and **retail**. Each needs a dataset with a license that allows public hosting, split into several source systems with their own engines and key formats, so the cross-system work is realistic:
 
-1. **Manufacturing, from AdventureWorks (MIT).** Proposed split into six systems with their own engines and key formats, which makes the token difference clearer than its stock five schemas: CRM, order management, product catalog, shop floor (work orders), inventory, and procurement. Example questions: can order 43659 ship today given stock and open work orders (one entity), and which open orders are at risk from a vendor's late purchase orders (many).
-2. **Retail** and **hospitality:** datasets still to choose, each with a license that allows public hosting.
+- **Hospitality:** for example reservations, property management (rooms and stays), point of sale, loyalty and CRM. One-guest question: what does this guest owe across room, restaurant and spa charges right now. Many-guest question: which loyalty-tier guests arriving today have an unresolved complaint.
+- **Retail:** for example e-commerce orders, store point of sale, inventory, loyalty and returns. One-customer question: this customer's open orders, returns in progress and loyalty balance. Many-customer question: which customers with orders awaiting stock would be affected by a store transfer delay.
+
+Dataset candidates for both are still to be chosen. Manufacturing, from AdventureWorks (MIT), stays a candidate for a later phase.
 
 ## Build steps
 
-Phase 1 is five steps, each one testable on its own.
+Phase 1 is six steps, each one testable on its own.
 
 1. **Run API.** Wrap the existing bank harness so one request starts both agents and streams their steps as server-sent events. Reuse the existing checker for the verdict.
 2. **Page.** The question list, the two streaming columns and the verdict card, in React.
 3. **Replay library.** Load the recorded runs whose traces have per-step detail, and play them through the same page.
-4. **Controls.** Budget cap, per-visitor limit, bot check, queue and the optional own-key field.
-5. **Deploy** to one VM with the data stack, and a domain.
+4. **Change generator and live checker.** The generator writing events into the sources, the expected answer computed at run time, and the freshness readout on the page.
+5. **Controls.** Budget cap, Bedrock spend alarm, per-visitor limit, bot check and queue.
+6. **Deploy** to one EC2 VM with the data stack, at osbench.tapstate.com.
 
 ## Open decisions
 
-- Shared live budget: about $20 a day, a different figure, or own-key and replays only.
-- Hosting: one VM of about 8 vCPU and 32 GB (about $150–250 a month), or another host.
-- Domain name for the site.
-- Manufacturing as the first Phase 2 industry, with the six-system AdventureWorks split.
+Decided: AWS Bedrock for the model, osbench.tapstate.com for the site, a $30 daily live budget, a source change generator in Phase 1, and hospitality and retail for Phase 2.
+
+Still open:
+
+- VM size: about 8 vCPU and 32 GB on EC2 (about $150–250 a month).
+- Datasets for hospitality and retail.
 - License check of the bank dataset for public display.
