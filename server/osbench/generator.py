@@ -10,14 +10,20 @@ sources' own rules, so the six systems stay consistent with each other:
   cards         freezes and unfreezes; a card stays linked to its account
   payments      mandates paused, resumed and executed (an execution is a debit on its account,
                 and moves the next debit date on)
-  lending       EMI payments: a debit on the borrower's savings account, outstanding lowered by
-                the principal part, one month of tenure gone, next due date a month on
+  lending       loan instalments (EMIs in the Indian data): a debit on the borrower's savings
+                account, outstanding lowered by the principal part, one month of tenure gone,
+                next due date a month on
   insurance     premium payments: a debit, next premium date on by the policy's frequency
   CRM           service requests opened and closed, segment changes
 
-Values (statuses, channels, descriptions, amounts) are drawn from the data itself, so new rows
-look like the published ones. Customers named in single-customer questions are never touched, so
-those questions keep their fixed answers (live.json "protected_customers").
+Values (statuses, channels, descriptions, amounts, currency) are drawn from the data itself, so new
+rows look like the published ones, in either the Indian or the Singapore edition of the bank: the
+channel for a mandate or instalment is the first of the edition's names found in the data
+(PayNow or UPI for instant mandates, GIRO or NACH for the rest), and a loan payment is described
+the way the data describes it ("Instalment <loan>" or "EMI <loan>").
+
+Customers named in single-customer questions are never touched, so those questions keep their
+fixed answers (live.json "protected_customers").
 
 The generator is seeded: the same seed and day give the same sequence of events from the same
 starting state. Accounts get a fixed activity weight, so a few are busy and most are quiet, as in
@@ -55,6 +61,11 @@ RATES = {"txn": 360, "card": 60, "mandate": 60, "emi": 6, "premium": 6, "request
 CARD_FROZEN, CARD_ACTIVE = "frozen", "active"
 MANDATE_ACTIVE, MANDATE_PAUSED = "active", "paused"
 REQUEST_OPEN = "OPEN"
+# Debit channels, in order of preference, for mandates and loan and premium payments. The Singapore
+# edition's names come first; the Indian ones are for the data as published.
+INSTANT_MANDATES = ("PAYNOW", "UPI")          # mandate_type prefixes paid over the instant rail
+INSTANT_CHANNELS = ("paynow", "upi")
+BATCH_CHANNELS = ("giro", "nach", "neft")
 SEGMENTS = ("MASS", "AFFLUENT", "HNI")
 MONTHS = {"monthly": 1, "quarterly": 3, "half_yearly": 6, "half-yearly": 6, "yearly": 12, "annual": 12, "annually": 12}
 
@@ -164,6 +175,11 @@ class Generator:
         self.request_closed = closed[0][0] if closed else "CLOSED"
         self.loan_status = self._top("SELECT status FROM lending.loans")
         self.policy_status = self._top("SELECT status FROM insurance.policies")
+        # How the data names a loan payment: "Instalment" in the Singapore edition, "EMI" in the Indian one.
+        word = self._top("SELECT split_part(description, ' ', 1) FROM cbs.transactions "
+                         "WHERE description ~* '^(instalment|installment|emi) '")
+        sgd = self.q("SELECT 1 FROM cbs.accounts WHERE currency = 'SGD' LIMIT 1")
+        self.instalment = word or ("Instalment" if sgd else "EMI")
 
     def _top(self, sql):
         rows = self.q(f"SELECT s, count(*) FROM ({sql}) x(s) GROUP BY 1 ORDER BY 2 DESC LIMIT 1")
@@ -204,10 +220,12 @@ class Generator:
         amount, desc = self.rng.choice(self.txn_kinds[(direction, channel)])
         return self.post(acc, direction, amount, channel, desc)
 
-    def _channel(self, prefer: str) -> str:
-        for c in self.channels["debit"]:
-            if c.lower() == prefer:
-                return c
+    def _channel(self, *prefer: str) -> str:
+        """The first of `prefer` that the data has as a debit channel, else its first debit channel."""
+        have = {c.lower(): c for c in self.channels["debit"]}
+        for p in prefer:
+            if p in have:
+                return have[p]
         return self.channels["debit"][0]
 
     # --- the other systems ------------------------------------------------------------------
@@ -254,7 +272,8 @@ class Generator:
         if not m:
             return None
         mid, debit_account, payee, amount, freq, nxt, mtype = m
-        channel = self._channel("upi" if str(mtype).upper().startswith("UPI") else "nach")
+        instant = str(mtype).upper().startswith(INSTANT_MANDATES)
+        channel = self._channel(*(INSTANT_CHANNELS if instant else BATCH_CHANNELS))
         if not self.post(debit_account.split("/", 1)[1], "debit", float(amount), channel, f"{mtype} {payee} {mid}"):
             return None
         self.conn.execute("UPDATE payments.mandates SET next_debit_date = %s WHERE mandate_id = %s",
@@ -262,7 +281,7 @@ class Generator:
         return mid
 
     def ev_emi(self):
-        """One EMI from the borrower's savings account: outstanding down by the principal part."""
+        """One loan instalment from the borrower's savings account: outstanding down by the principal part."""
         prot = [c.split("_", 1)[1].lower() for c in self.protected]
         loan = self._pick("SELECT loan_id, borrower_ref, outstanding, rate, emi, remaining_tenure_months, next_due_date "
                           "FROM lending.loans WHERE status = %s AND outstanding > 0 AND borrower_ref <> ALL(%s) "
@@ -275,7 +294,7 @@ class Generator:
             return None
         out, emi = float(out), float(emi)
         principal = min(out, max(0.0, emi - out * float(rate or 0) / 1200))
-        if not self.post(accs[0], "debit", emi, self._channel("nach"), f"EMI {lid}"):
+        if not self.post(accs[0], "debit", emi, self._channel(*BATCH_CHANNELS), f"{self.instalment} {lid}"):
             return None
         self.conn.execute("UPDATE lending.loans SET outstanding = %s, remaining_tenure_months = GREATEST(0, "
                           "remaining_tenure_months - 1), next_due_date = %s WHERE loan_id = %s AND borrower_ref = %s",
@@ -291,7 +310,7 @@ class Generator:
             return None
         pid, ref, premium, freq, nxt, insurer = pol
         accs = self.savings.get("CUST_" + ref.split(":", 1)[1])
-        if not accs or not self.post(accs[0], "debit", float(premium), self._channel("nach"), f"Premium {insurer} {pid}"):
+        if not accs or not self.post(accs[0], "debit", float(premium), self._channel(*BATCH_CHANNELS), f"Premium {insurer} {pid}"):
             return None
         self.conn.execute("UPDATE insurance.policies SET next_premium_date = %s WHERE policy_id = %s",
                           (next_date(nxt, freq, self.today), pid))

@@ -13,7 +13,7 @@ Settings (environment):
   OSB_ORACLE_DSN        the live checker's role, for the answers as of each load
   OSB_WAREHOUSE_ANSWERS where those answers go (the server reads the same file)
   OSB_FRESHNESS_FILE    the page header's readout, rewritten every few seconds
-  OSB_SITE_TZ           the site's clock, default Asia/Kolkata; the reset runs at its 00:00
+  OSB_SITE_TZ           the site's clock, default Asia/Singapore; the reset runs at its 00:00
   OSB_GENERATOR_SEED    default 7
   OSB_GENERATOR_RATES   JSON overrides of events per hour, e.g. {"txn": 720}
 """

@@ -17,7 +17,7 @@ The nightly load records each question's expected answer as of the load (warehou
 so the verdict can tell a stale answer (right as of 00:00, wrong now) from a plain wrong one.
 
 Settings: OSB_ORACLE_DSN (the osb_oracle role, deploy/banksrc-roles.sql; unset means fixed answers),
-OSB_SITE_TZ (default Asia/Kolkata), OSB_ORACLE_POLL_S (default 2), OSB_WAREHOUSE_ANSWERS.
+OSB_SITE_TZ (default Asia/Singapore), OSB_ORACLE_POLL_S (default 2), OSB_WAREHOUSE_ANSWERS.
 """
 from __future__ import annotations
 
@@ -35,12 +35,20 @@ POLL_S = float(os.environ.get("OSB_ORACLE_POLL_S", "2"))
 
 
 def site_tz() -> ZoneInfo:
-    return ZoneInfo(os.environ.get("OSB_SITE_TZ", "Asia/Kolkata"))
+    return ZoneInfo(os.environ.get("OSB_SITE_TZ", "Asia/Singapore"))
+
+
+# What a question's "{now}" calls the zone. Python names some zones only by offset ("+08").
+TZ_LABELS = {"Asia/Singapore": "SGT", "Asia/Kolkata": "IST"}
+
+
+def tz_label(at: datetime) -> str:
+    return TZ_LABELS.get(str(getattr(at.tzinfo, "key", "")), at.tzname() or "")
 
 
 def render(text: str, at: datetime) -> str:
     """Fills {now} and {today} in a question's text with the site's clock."""
-    return text.replace("{now}", at.strftime("%Y-%m-%d %H:%M ") + (at.tzname() or "")).replace(
+    return text.replace("{now}", at.strftime("%Y-%m-%d %H:%M ") + tz_label(at)).replace(
         "{today}", at.date().isoformat())
 
 
