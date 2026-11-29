@@ -30,7 +30,7 @@
    "systems": [
     "lending"
    ],
-   "text": "What is the total outstanding amount across all home loans? Give the amount in rupees to two decimals.",
+   "text": "What is the total outstanding amount across all home loans? Give the amount in Singapore dollars to two decimals.",
    "answer": [
     "money",
     462482291.67,
@@ -107,7 +107,7 @@
     "crm",
     "core_banking"
    ],
-   "text": "What is the total available balance across all savings accounts held by customers in the HNI segment? Give the amount in rupees to two decimals.",
+   "text": "What is the total available balance across all savings accounts held by customers in the HNI segment? Give the amount in Singapore dollars to two decimals.",
    "answer": [
     "money",
     421214400.0,
@@ -191,7 +191,7 @@
     "lending",
     "crm"
    ],
-   "text": "For customer Rajan Kiritbhai Patel (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in rupees to two decimals.",
+   "text": "For customer Rajan Kiritbhai Patel (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in Singapore dollars to two decimals.",
    "answer": [
     "all",
     [
@@ -254,7 +254,7 @@
     "cards",
     "payments"
    ],
-   "text": "How many savings accounts have both a frozen card linked to them and an active UPI_AUTOPAY mandate debiting them?",
+   "text": "How many savings accounts have both a frozen card linked to them and an active PAYNOW_AUTOPAY mandate debiting them?",
    "answer": [
     "count",
     80
@@ -367,7 +367,7 @@
     "crm",
     "lending"
    ],
-   "text": "For each customer segment (HNI, AFFLUENT, MASS), what is the total outstanding amount across all loans held by customers in that segment? Give amounts in rupees to two decimals.",
+   "text": "For each customer segment (HNI, AFFLUENT, MASS), what is the total outstanding amount across all loans held by customers in that segment? Give amounts in Singapore dollars to two decimals.",
    "answer": [
     "labeled",
     [

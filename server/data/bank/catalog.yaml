@@ -32,14 +32,14 @@ systems:
       card_controls: "account_no IN (7029842045, 1291297546)"
   lending:
     label: Lending
-    about: Home, personal and gold loans.
+    about: Home, personal and renovation loans.
     first: loans
     keys: [borrower_ref]
     featured:
       loans: "borrower_ref = '0fe6e9cd'"
   payments:
     label: Payments
-    about: Standing mandates such as UPI autopay and eNACH.
+    about: Standing mandates such as GIRO and PayNow autopay.
     first: mandates
     keys: [debit_account]
     featured:

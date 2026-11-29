@@ -1,6 +1,6 @@
-You are working with one database, bank_warehouse, stored in MongoDB. Amounts are in Indian rupees (INR).
+You are working with one database, bank_warehouse, stored in MongoDB. Amounts are in Singapore dollars (SGD).
 
-bank_warehouse holds the consolidated state of one retail bank's customers in India, loaded once a night, at 00:00 India time (IST), from the bank's core banking, cards, lending, payments, CRM and insurance systems. It does not include changes made in those systems since the last load. The `_meta` collection records when the last load ran.
+bank_warehouse holds the consolidated state of one retail bank's customers in Singapore, loaded once a night, at 00:00 Singapore time (SGT), from the bank's core banking, cards, lending, payments, CRM and insurance systems. It does not include changes made in those systems since the last load. The `_meta` collection records when the last load ran.
 
 Guarantees:
 - One document per customer, identified by `customer_id` (also its `_id`), e.g. CUST_35359B3E.
@@ -23,7 +23,7 @@ Collections in bank_warehouse:
     - cheques: array; fields cheque_number, status
   - deposits: array of fixed deposits (kind FD) and recurring deposits (kind RD)
     Fields: deposit_id, kind, principal (FD), rate, tenure_months, start_date, maturity_date, maturity_amount, payout_type (FD), maturity_instruction, status, payout_account, nominee (object), monthly_installment (RD), installments_paid (RD), total_deposited (RD), source_account (RD)
-  - loans: array of home, personal and gold loans
+  - loans: array of home, personal and renovation loans
     Fields: loan_id, loan_type, outstanding, rate, emi, remaining_tenure_months, next_due_date, status
   - cards: array of debit and credit cards
     Fields: card_id, card_type, network, status, credit_limit, available_limit, linked_account

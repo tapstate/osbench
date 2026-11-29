@@ -428,8 +428,8 @@ const GROUP_ORDER = ["one_system", "one_customer", "many_customers", "freshness"
 const groupOf = (q: Question) => (q.freshness ? "freshness" : q.group);
 // A live question's clock is filled in when it runs; the list shows it without.
 const pickerText = (t: string) => t.replace(/^Current time: \{now\}\.\s*/, "").replace("{today}", "today");
-// The load time as the site's clock wrote it (India time), not converted to the visitor's zone.
-const siteTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} India time`;
+// The load time as the site's clock wrote it (Singapore time), not converted to the visitor's zone.
+const siteTime = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} SGT`;
 
 export default function Demo({ status, refreshStatus, tourKey }: { status: Status | null; refreshStatus: () => void; tourKey: number }) {
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -474,8 +474,8 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
 
   // Live when it's available, otherwise the recordings; the visitor's own choice wins once made.
   useEffect(() => {
-    if (status && !modeTouched) setMode(status.live ? "live" : "replay");
-  }, [status, modeTouched]);
+    if (status && !modeTouched) setMode(status.live || !replays.length ? "live" : "replay");
+  }, [status, modeTouched, replays]);
 
   const running = !!run && !run.verdict && !run.error;
   useEffect(() => {
@@ -494,6 +494,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const modelLabel = models.find((m) => m.id === model)?.label ?? model;
   const modelNote = models.find((m) => m.id === model)?.note;
   const liveOk = !!status?.live;
+  const hasReplays = replays.length > 0;
 
   const begin = async (as: "live" | "replay") => {
     if (!q) return;
@@ -585,13 +586,20 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                           onChange={() => { setMode("live"); setModeTouched(true); }} />
                         Live
                       </label>
-                      <label title="Play a recorded run of this question">
-                        <input type="radio" name="mode" checked={mode === "replay"}
-                          onChange={() => { setMode("replay"); setModeTouched(true); }} />
-                        Instant replay
-                      </label>
+                      {hasReplays && (
+                        <label title="Play a recorded run of this question">
+                          <input type="radio" name="mode" checked={mode === "replay"}
+                            onChange={() => { setMode("replay"); setModeTouched(true); }} />
+                          Instant replay
+                        </label>
+                      )}
                     </div>
-                    {mode === "live" && status && !liveOk && <div className="snote">{REASON[status.reason ?? ""] ?? "Live runs are not available."} Replays still work.</div>}
+                    {mode === "live" && status && !liveOk && (
+                      <div className="snote">
+                        {REASON[status.reason ?? ""] ?? "Live runs are not available."}{" "}
+                        {hasReplays ? "Replays still work." : "There are no recordings yet."}
+                      </div>
+                    )}
                     {mode === "replay" && replayFor && <div className="snote">Plays a run recorded on {replayFor.recorded_at.slice(0, 10)} with {replayFor.model_label}.</div>}
                     {mode === "replay" && q && !replayFor && <div className="snote">No recording of this question yet.</div>}
                   </div>
@@ -649,7 +657,9 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           {notice && (
             <div className="notice">
               {notice.text}{" "}
-              {notice.replay && <button type="button" className="linkbtn" onClick={() => begin("replay")}>Watch the recording instead</button>}
+              {notice.replay
+                ? <button type="button" className="linkbtn" onClick={() => begin("replay")}>Watch the recording instead</button>
+                : <span className="quiet">There is no recording of this question yet.</span>}
             </div>
           )}
         </section>

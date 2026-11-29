@@ -8,7 +8,7 @@
   - An optional bot check (Cloudflare Turnstile) on every live run.
   - A switch that turns live runs off altogether.
 
-When a live run is refused, the page offers the recorded replay of the same question instead.
+When a live run is refused, the page offers the recorded replay of the same question instead, if there is one.
 Spending is kept in a small SQLite file so a restart does not reset the day's budget.
 """
 from __future__ import annotations
@@ -81,11 +81,11 @@ class Ledger:
                 (mine,) = self.db.execute("SELECT COUNT(*) FROM spend WHERE day = ? AND visitor = ?",
                                           (day, visitor)).fetchone()
                 if spent + usd > cap:
-                    raise Refused("budget", "Today's budget for live runs is used up. Replays are still available; "
-                                            "live runs come back at 00:00 UTC.")
+                    raise Refused("budget", "Today's budget for live runs is used up. Live runs come back "
+                                            "at 00:00 UTC.")
                 if mine >= per_visitor:
-                    raise Refused("visitor_limit", f"You have used today's {per_visitor} live runs. Replays are "
-                                                   "still available; your live runs reset at 00:00 UTC.")
+                    raise Refused("visitor_limit", f"You have used today's {per_visitor} live runs. Your live runs "
+                                                   "reset at 00:00 UTC.")
                 self.db.execute("INSERT INTO spend VALUES (?, ?, ?, 0, ?, ?, ?)",
                                 (run_id, day, usd, model, visitor, time.time()))
                 self.db.execute("COMMIT")
@@ -144,13 +144,13 @@ class Guards:
     def admit(self, run_id: str, model: str, visitor: str, queue_len: int, agents: int = 2) -> float:
         """Raises Refused, or books the run's reservation and returns it."""
         if not self.live:
-            raise Refused("live_off", "Live runs are switched off right now. Replays are still available.", 503)
+            raise Refused("live_off", "Live runs are switched off right now.", 503)
         if model not in self.prices:
             raise Refused("unpriced", "This model has no price set, so live runs with it are off.", 503)
         if visitor in self.active:
             raise Refused("one_at_a_time", "You already have a live run in progress. Wait for its verdict first.")
         if queue_len >= self.max_queue:
-            raise Refused("busy", "Every live slot is busy and the queue is full. Try again in a minute, or watch a replay.")
+            raise Refused("busy", "Every live slot is busy and the queue is full. Try again in a minute.")
         usd = self.estimate(model, agents)
         self.ledger.reserve(run_id, usd, model, visitor, self.daily_usd, self.per_visitor)
         self.active[visitor] = run_id
