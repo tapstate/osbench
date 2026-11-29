@@ -31,6 +31,8 @@ async def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--domain", default=os.environ.get("OSB_DOMAIN", "bank"))
     ap.add_argument("--dev", action="store_true", help="allow a backend whose tokens are not comparable")
+    ap.add_argument("--max-run-cost", type=float, default=0.50,
+                    help="stop recording after a run that cost more than this many dollars (default 0.50)")
     a = ap.parse_args()
     backend = make_backend(os.environ.get("OSB_BACKEND", "bedrock"))
     if not backend.comparable and not a.dev:
@@ -59,6 +61,9 @@ async def main():
         print(f"{qid}: winner {v['winner']}, tokens {arms['direct']['tokens']['total']} / "
               f"{arms['tapstate']['tokens']['total']}, correct {arms['direct']['correct']} / {arms['tapstate']['correct']}, "
               f"${cost:.3f} -> {path.name}")
+        if cost > a.max_run_cost:
+            print(f"stopping: {qid} cost ${cost:.3f}, over the ${a.max_run_cost:.2f} limit per run")
+            break
     print(f"total ${total:.2f}")
 
 

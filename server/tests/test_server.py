@@ -320,3 +320,29 @@ def test_bedrock_token_limit(data_dir):
     res = asyncio.run(BedrockBackend(client=Big()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit,
                                                        Limits(max_tokens=100_000)))
     assert res.stop == "token_limit" and res.turns == 2
+
+
+def test_bedrock_retries_model_error(data_dir):
+    class ModelErrorException(Exception):
+        pass
+
+    class Flaky(StubBedrock):
+        failures = 0
+
+        def converse(self, **kw):
+            if kw["inferenceConfig"].get("temperature") == 0:
+                self.failures += 1
+                raise ModelErrorException("Model produced invalid sequence as part of ToolUse.")
+            return super().converse(**kw)
+
+    class Broken(StubBedrock):
+        def converse(self, **kw):
+            raise ModelErrorException("Model produced invalid sequence as part of ToolUse.")
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(BedrockBackend(client=Flaky()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
+    assert res.stop == "answered" and res.answer == "1"
+    res = asyncio.run(BedrockBackend(client=Broken()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
+    assert res.stop == "error" and "ModelErrorException" in res.error
