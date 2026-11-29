@@ -17,36 +17,13 @@ import {
 } from "../api";
 import Tour, { TourStep } from "../Tour";
 
-/* ---------- picking a question ---------- */
-
-const STOP = new Set(
-  "the a an of and or in on to for with what how many is are their them which who customer customers each all any give".split(" "),
-);
-const words = (t: string) => t.toLowerCase().replace(/[^a-z0-9_ ]/g, " ").split(/\s+/).filter((w) => w && !STOP.has(w));
-
-/** Live runs use prepared questions only, so typed text is matched to the closest one. */
-function closest(text: string, qs: Question[]): Question | null {
-  const w = new Set(words(text));
-  let best = 0;
-  let pick: Question | null = null;
-  for (const q of qs) {
-    const qw = words(q.text + " " + q.systems.join(" "));
-    const score = qw.filter((x) => w.has(x)).length / Math.max(1, qw.length);
-    if (score > best) {
-      best = score;
-      pick = q;
-    }
-  }
-  return best > 0.12 ? pick : null;
-}
-
 /* ---------- following a run ---------- */
 
 type Step =
-  | { kind: "say"; text: string }
+  | { kind: "turn"; turn: number; tokens: number; text: string }
   | { kind: "tool"; ev: RunEvent };
 
-type ArmState = { steps: Step[]; tokens: number; turns: number; queries: number; result: ArmResult | null };
+type ArmState = { steps: Step[]; tokens: number; turns: number; queries: number; rows: number; result: ArmResult | null };
 
 type RunState = {
   id: string;
@@ -64,7 +41,7 @@ type RunState = {
   error: string | null;
 };
 
-const emptyArm = (): ArmState => ({ steps: [], tokens: 0, turns: 0, queries: 0, result: null });
+const emptyArm = (): ArmState => ({ steps: [], tokens: 0, turns: 0, queries: 0, rows: 0, result: null });
 
 function apply(run: RunState, e: RunEvent): RunState {
   const r = { ...run };
@@ -83,13 +60,15 @@ function apply(run: RunState, e: RunEvent): RunState {
   if (e.arm) {
     const a = { ...r.arms[e.arm], steps: [...r.arms[e.arm].steps] };
     if (e.type === "turn") {
+      const total = (e.tokens as { total: number }).total;
+      const own = (e.turn_tokens as { total: number } | undefined)?.total ?? total - a.tokens;
       a.turns = e.turn as number;
-      a.tokens = (e.tokens as { total: number }).total;
-      const text = ((e.text as string) || "").trim();
-      if (text) a.steps.push({ kind: "say", text });
+      a.tokens = total;
+      a.steps.push({ kind: "turn", turn: a.turns, tokens: own, text: ((e.text as string) || "").trim() });
     } else if (e.type === "tool") {
       a.steps.push({ kind: "tool", ev: e });
       if (e.tool !== "return_answer") a.queries += 1;
+      if (typeof e.rows === "number" && e.tool === "query_db") a.rows += e.rows;
     } else if (e.type === "done") {
       a.result = e as unknown as ArmResult;
       a.tokens = a.result.tokens.total;
@@ -105,57 +84,27 @@ function apply(run: RunState, e: RunEvent): RunState {
   return r;
 }
 
-/* ---------- pieces ---------- */
+/* ---------- the two agents ---------- */
 
-const ARM_INFO: Record<ArmKey, { name: string; desc: string; color: string; tint: string }> = {
+const ARM_INFO: Record<ArmKey, { caption: string; desc: string; color: string; tint: string; initial: string }> = {
   direct: {
-    name: "Direct sources",
-    desc: "Six databases: Postgres, SQLite, DuckDB, MongoDB, each with its own key format",
+    caption: "Agent reads source directly",
+    desc: "Six source systems: Postgres, SQLite, DuckDB and MongoDB, each with its own customer keys",
     color: "var(--direct)",
     tint: "var(--direct-tint)",
+    initial: "S",
   },
   tapstate: {
-    name: "Tapstate",
-    desc: "One MongoDB collection, one document per customer, kept current from the six sources",
+    caption: "Agent reads Tapstate, operational state layer",
+    desc: "One MongoDB collection with one document per customer, kept current from the same six systems",
     color: "var(--state)",
     tint: "var(--state-tint)",
+    initial: "T",
   },
 };
 
-function toolTitle(ev: RunEvent) {
-  const sys = <b>{sysLabel(ev.system as string)}</b>;
-  const rows = ev.rows as number | undefined;
-  const rowText = rows == null ? "" : ` · ${fmt(rows)} ${rows === 1 ? "row" : "rows"}`;
-  switch (ev.tool) {
-    case "return_answer":
-      return <>Submitted its answer</>;
-    case "execute_python":
-      return <>Ran <b>Python</b> on stored results</>;
-    case "list_db":
-      return <>Listed tables in {sys}{rows != null ? ` · ${fmt(rows)}` : ""}</>;
-    default:
-      return <>Queried {sys}{rowText}</>;
-  }
-}
-
-function ToolStep({ ev }: { ev: RunEvent }) {
-  const chars = (ev.context_chars as number) ?? 0;
-  const width = Math.max(3, Math.min(100, chars / 100));
-  return (
-    <details className={"tool" + (ev.ok ? "" : " err")} open={ev.tool !== "return_answer"}>
-      <summary>
-        <span>{toolTitle(ev)}</span>
-        {ev.tool !== "return_answer" && <span title="Characters added to the agent's context">+{fmt(chars)} chars</span>}
-      </summary>
-      {ev.input != null && <pre>{String(ev.input)}</pre>}
-      {!ev.ok && ev.error != null && <div className="errtext">{String(ev.error)}</div>}
-      {ev.tool !== "return_answer" && <div className="bar" style={{ width: `${width}%` }} />}
-    </details>
-  );
-}
-
 const STOP_TEXT: Record<string, string> = {
-  answered: "submitted",
+  answered: "submitted its answer",
   no_answer: "stopped without submitting",
   max_turns: "hit the 20-turn limit",
   token_limit: "hit the token limit",
@@ -163,53 +112,149 @@ const STOP_TEXT: Record<string, string> = {
   error: "stopped on an error",
 };
 
-function Column({ arm, state, run, now, tourId }: { arm: ArmKey; state: ArmState; run: RunState | null; now: number; tourId?: string }) {
+function activity(state: ArmState): string {
+  const last = [...state.steps].reverse().find((s) => s.kind === "tool") as { kind: "tool"; ev: RunEvent } | undefined;
+  if (!last) return "Thinking";
+  const ev = last.ev;
+  if (ev.tool === "execute_python") return "Running Python on its results";
+  if (ev.tool === "list_db") return `Looking at ${sysLabel(ev.system as string)}'s tables`;
+  return `Querying ${sysLabel(ev.system as string)}`;
+}
+
+/** A chat window: the question, a working indicator, then the agent's answer. */
+function ChatWindow({ arm, state, run, tourId }: { arm: ArmKey; state: ArmState; run: RunState | null; tourId?: string }) {
   const info = ARM_INFO[arm];
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [state.steps.length, state.result]);
-  const secs = state.result ? state.result.elapsed_s : run?.started ? Math.max(0, (now - run.startedAt) / 1000) : 0;
   const working = run && run.started && !state.result && !run.error;
+  const res = state.result;
   return (
-    <div className="col" style={{ ["--c" as string]: info.color, ["--tint" as string]: info.tint }} id={tourId}>
-      <div className="colhead">
-        <div className="name">{info.name}</div>
-        <div className="desc">{info.desc}</div>
-        <div className="counters" id={arm === "direct" ? "t-tokens" : undefined}>
+    <div className="chatwin" style={{ ["--c" as string]: info.color, ["--tint" as string]: info.tint }} id={tourId}>
+      <div className="chatcap">
+        <span className="capdot" />
+        <div>
+          <div className="captitle">{info.caption}</div>
+          <div className="capdesc">{info.desc}</div>
+        </div>
+      </div>
+      <div className="chatbody" ref={box} aria-live="polite">
+        {!run && <div className="chatempty">Pick a question and send it to both agents.</div>}
+        {run && (
+          <div className="msg user">
+            <div className="ububble">{run.question.text}</div>
+          </div>
+        )}
+        {run && run.queued != null && !run.started && (
+          <div className="msg bot"><span className="avatar">{info.initial}</span><div className="btext quiet">Waiting for a free slot (position {run.queued})…</div></div>
+        )}
+        {working && (
+          <div className="msg bot">
+            <span className="avatar">{info.initial}</span>
+            <div className="btext quiet">
+              {activity(state)}<span className="dots"><i /><i /><i /></span>
+              <div className="sub">{state.queries} {state.queries === 1 ? "step" : "steps"} so far · {fmt(state.tokens)} tokens</div>
+            </div>
+          </div>
+        )}
+        {res && (
+          <div className="msg bot">
+            <span className="avatar">{info.initial}</span>
+            <div className="btext">
+              {res.answer ? (
+                <div className="answertext">{res.answer.length > 900 ? res.answer.slice(0, 900) + "…" : res.answer}</div>
+              ) : (
+                <div className="quiet">I couldn't find an answer.</div>
+              )}
+              <div className="sub">
+                {res.answer && !res.submitted ? "Taken from its final message; it " : "It "}
+                {STOP_TEXT[res.stop] ?? res.stop} · {fmt(res.tokens.total)} tokens · {res.elapsed_s.toFixed(1)} s
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="fakeinput" aria-hidden="true">
+        <span>Message the agent</span>
+        <span className="fakesend">↑</span>
+      </div>
+    </div>
+  );
+}
+
+function SampleTable({ sample }: { sample: { columns: string[]; rows: unknown[][] } }) {
+  return (
+    <div className="sample">
+      <table>
+        <thead><tr>{sample.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+        <tbody>
+          {sample.rows.map((r, i) => (
+            <tr key={i}>{r.map((v, j) => <td key={j}>{v == null ? "" : String(v)}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ToolDetail({ ev }: { ev: RunEvent }) {
+  const rows = ev.rows as number | undefined;
+  const chars = (ev.context_chars as number) ?? 0;
+  const total = (ev.result_chars as number) ?? chars;
+  let title: React.ReactNode;
+  if (ev.tool === "return_answer") title = <>Submitted its answer</>;
+  else if (ev.tool === "execute_python") title = <>Ran <b>Python</b></>;
+  else if (ev.tool === "list_db") title = <>Listed tables in <b>{sysLabel(ev.system as string)}</b></>;
+  else title = <>Queried <b>{sysLabel(ev.system as string)}</b></>;
+  const sample = ev.sample as { columns: string[]; rows: unknown[][] } | undefined;
+  return (
+    <div className={"tooldetail" + (ev.ok ? "" : " err")}>
+      <div className="tdhead">
+        <span>{title}</span>
+        {ev.tool !== "return_answer" && (
+          <span className="tdsize">
+            {rows != null && ev.tool === "query_db" && <>{fmt(rows)} {rows === 1 ? "row" : "rows"} · </>}
+            +{fmt(chars)} chars to context{total > chars ? ` (of ${fmt(total)})` : ""}
+          </span>
+        )}
+      </div>
+      {ev.input != null && <pre className="code">{String(ev.input)}</pre>}
+      {!ev.ok && ev.error != null && <div className="errtext">{String(ev.error)}</div>}
+      {!!ev.ok && sample && <SampleTable sample={sample} />}
+      {!!ev.ok && !sample && ev.preview != null && ev.tool !== "return_answer" && <pre className="result">{String(ev.preview)}</pre>}
+      {ev.tool !== "return_answer" && <div className="bar" style={{ width: `${Math.max(2, Math.min(100, chars / 100))}%` }} />}
+    </div>
+  );
+}
+
+/** Everything the agent did: each turn with its tokens, each query with its SQL and a sample of what came back. */
+function DetailPanel({ arm, state, run, now, tourCounters }: { arm: ArmKey; state: ArmState; run: RunState | null; now: number; tourCounters?: string }) {
+  const info = ARM_INFO[arm];
+  const secs = state.result ? state.result.elapsed_s : run?.started ? Math.max(0, (now - run.startedAt) / 1000) : 0;
+  return (
+    <div className="detail" style={{ ["--c" as string]: info.color }}>
+      <div className="dhead">
+        <div className="dtitle">What the agent did</div>
+        <div className="counters" id={tourCounters}>
           <div>Tokens<b>{fmt(state.tokens)}</b></div>
           <div>Turns<b>{state.turns}</b></div>
           <div>Queries<b>{state.queries}</b></div>
+          <div>Rows read<b>{fmt(state.rows)}</b></div>
           <div>Time<b>{secs.toFixed(1)} s</b></div>
         </div>
       </div>
-      <div className="steps" ref={box} aria-live="polite">
-        {!run && <div className="empty">Ask a question above</div>}
-        {run && <div className="bubble-u">{run.question.text}</div>}
-        {run && run.queued != null && !run.started && <div className="think">Waiting for a free slot (position {run.queued})…</div>}
+      <div className="dsteps">
+        {!state.steps.length && <div className="chatempty">Each turn, query and result appears here.</div>}
         {state.steps.map((s, i) =>
-          s.kind === "say" ? (
-            <div className="say" key={i}>{s.text.length > 500 ? s.text.slice(0, 500) + "…" : s.text}</div>
-          ) : (
-            <ToolStep ev={s.ev} key={i} />
-          ),
-        )}
-        {working && <div className="think">Thinking…</div>}
-        {state.result && (
-          <div className="answer">
-            <div className="who">{info.name} agent</div>
-            {state.result.answer ? (
-              <span>{state.result.answer.length > 700 ? state.result.answer.slice(0, 700) + "…" : state.result.answer}</span>
-            ) : (
-              <span className="quiet">No answer.</span>
-            )}
-            <div className="meta">
-              {state.result.answer && !state.result.submitted
-                ? `Taken from its final message; it ${STOP_TEXT[state.result.stop] ?? state.result.stop}.`
-                : `It ${STOP_TEXT[state.result.stop] ?? state.result.stop}.`}
-              {state.result.error && state.result.stop !== "answered" ? ` ${state.result.error}` : ""}
+          s.kind === "turn" ? (
+            <div className="turn" key={i}>
+              <div className="turnhead"><span>Turn {s.turn}</span><span>{fmt(s.tokens)} tokens</span></div>
+              {s.text && <div className="say">{s.text.length > 600 ? s.text.slice(0, 600) + "…" : s.text}</div>}
             </div>
-          </div>
+          ) : (
+            <ToolDetail ev={s.ev} key={i} />
+          ),
         )}
       </div>
     </div>
@@ -248,7 +293,7 @@ function VerdictCard({ run }: { run: RunState }) {
       <div className="tablewrap">
         <table>
           <thead>
-            <tr><th></th><th>Direct sources</th><th>Tapstate</th><th className="num">Ratio (direct ÷ Tapstate)</th></tr>
+            <tr><th></th><th>Reads sources directly</th><th>Reads Tapstate</th><th className="num">Ratio (direct ÷ Tapstate)</th></tr>
           </thead>
           <tbody>
             {rows.map(([k, a, b, r]) => (
@@ -306,10 +351,10 @@ function useTurnstile(siteKey: string | null | undefined) {
   return { ref, token, reset, needed: !!siteKey };
 }
 
-const backendText = (b?: string) =>
-  !b ? "" : b === "bedrock" ? " on AWS Bedrock" : b === "claude-code" ? " through Claude Code, for development" : ` on the ${b} backend`;
-
 /* ---------- the page ---------- */
+
+const backendText = (b?: string) =>
+  !b ? "" : b === "bedrock" ? "on AWS Bedrock" : b === "claude-code" ? "through Claude Code, for development" : `on the ${b} backend`;
 
 const REASON: Record<string, string> = {
   live_off: "Live runs are switched off right now.",
@@ -318,20 +363,22 @@ const REASON: Record<string, string> = {
 };
 
 const TOUR: TourStep[] = [
-  { target: "t-picker", title: "Ask a question", text: "Type as you would to any chat assistant, or tap a suggestion. Live runs use prepared questions so every answer can be checked; typed text is matched to the closest one." },
-  { target: "t-direct", title: "Two agents, same model", text: "Both columns run the same model, prompt and tools. The left one reads the six source systems; the right one reads Tapstate's single, pre-joined copy." },
-  { target: "t-tokens", title: "Why tokens climb", text: "Every row an agent reads lands in its context and is re-read on every later turn. Pulling whole tables from several systems is what makes the left counter climb." },
+  { target: "t-picker", title: "Pick a question", text: "Choose one of the prepared questions. Each one has a known answer, so both agents can be checked. The note under the list says why it is easy or hard." },
+  { target: "t-direct", title: "Two agents, same model", text: "Both chat windows run the same model, prompt and tools. The left one reads the six source systems; the right one reads Tapstate's operational state layer." },
+  { target: "t-tokens", title: "Why tokens climb", text: "Every row an agent reads lands in its context and is re-read on every later turn. The panel lists each turn, query and result, so you can see where the tokens go." },
+  { target: "t-side", title: "Model and mode", text: "Pick the model both agents use, and whether to run them live or play a recorded run." },
   { target: "t-fresh", title: "Live data", text: "The sources change all day. This shows how far Tapstate is behind them, so you can see its answers are current." },
   { target: "t-send", title: "Then the verdict", text: "Send it. When both finish, a correct answer beats a wrong one; if both are right, the one using 1.2x fewer tokens or better wins, otherwise it's a tie." },
 ];
+
+const GROUP_ORDER = ["one_system", "one_customer", "many_customers"];
 
 export default function Demo({ status, refreshStatus, tourKey }: { status: Status | null; refreshStatus: () => void; tourKey: number }) {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [models, setModels] = useState<Model[]>([]);
   const [model, setModel] = useState("");
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
-  const [sel, setSel] = useState<string | null>(null);
-  const [ask, setAsk] = useState("");
+  const [sel, setSel] = useState<string>("");
   const [mode, setMode] = useState<"live" | "replay">("live");
   const [modeTouched, setModeTouched] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
@@ -349,10 +396,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         setModel(m.default);
         setReplays(r.replays);
         const first = q.questions.find((x) => x.group === "many_customers") ?? q.questions[0];
-        if (first) {
-          setSel(first.id);
-          setAsk(first.text);
-        }
+        if (first) setSel(first.id);
       })
       .catch(() => setLoadError("The demo server isn't reachable right now. Please try again in a minute."));
     return () => stop.current?.();
@@ -373,21 +417,9 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const q = questions.find((x) => x.id === sel) ?? null;
   const qReplays = useMemo(() => replays.filter((r) => r.question_id === sel), [replays, sel]);
   const replayFor = qReplays.find((r) => r.model === model) ?? qReplays[0];
-  const typedMatch = useMemo(() => {
-    const t = ask.trim();
-    if (!t || questions.some((x) => x.text === t)) return undefined;
-    return closest(t, questions);
-  }, [ask, questions]);
   const modelLabel = models.find((m) => m.id === model)?.label ?? model;
+  const modelNote = models.find((m) => m.id === model)?.note;
   const liveOk = !!status?.live;
-
-  const pick = (id: string) => {
-    const x = questions.find((y) => y.id === id);
-    if (!x) return;
-    setSel(id);
-    setAsk(x.text);
-    setNotice(null);
-  };
 
   const begin = async (as: "live" | "replay") => {
     if (!q) return;
@@ -429,163 +461,120 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
     }
   };
 
-  const send = () => {
-    if (typedMatch === null) {
-      setNotice({ text: "Live runs use prepared questions so answers can be checked. Pick one of the suggestions below." });
-      return;
-    }
-    if (typedMatch) pick(typedMatch.id);
-    begin(mode);
-  };
-
-  const canSend =
-    !!q && !running && (mode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token)) && typedMatch !== null;
-
-  const grouped = ["one_system", "one_customer", "many_customers"];
-  const chips = [...questions].sort((a, b) => grouped.indexOf(a.group) - grouped.indexOf(b.group));
+  const canSend = !!q && !running && (mode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token));
 
   return (
-    <main>
-      <section className="chat" id="t-picker">
-        <div className="hello">Ask the bank's agents a question</div>
-        <div className="hellosub">
-          Both agents get your question at the same moment. One reads the six source systems, one reads Tapstate.
+    <main className="demo">
+      <aside className="side" id="t-side" aria-label="Run settings">
+        <div className="sidebox">
+          <label className="slabel" htmlFor="model">Model (both agents)</label>
+          <select id="model" className="modelpick" value={model} onChange={(e) => setModel(e.target.value)} disabled={running}>
+            {["good", "weak"].map((k) => {
+              const ms = models.filter((m) => m.tool_use === k);
+              if (!ms.length) return null;
+              return (
+                <optgroup key={k} label={k === "good" ? "Good at tool use" : "Weaker at tool use (may not finish)"}>
+                  {ms.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                </optgroup>
+              );
+            })}
+          </select>
+          {modelNote && <div className="snote">{modelNote}</div>}
         </div>
-        {loadError && <div className="notice">{loadError}</div>}
-        <form
-          className="composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (canSend) send();
-          }}
-        >
-          <textarea
-            rows={2}
-            value={ask}
-            aria-label="Your question"
-            placeholder="Ask about the bank's customers, accounts, cards, loans…"
-            onChange={(e) => setAsk(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                if (canSend) send();
-              }
+        <div className="sidebox">
+          <div className="slabel">Run mode</div>
+          <div className="moderow" role="radiogroup" aria-label="Run mode">
+            <label className={liveOk ? "" : "dis"} title={liveOk ? "Run both agents now" : REASON[status?.reason ?? ""] ?? ""}>
+              <input type="radio" name="mode" checked={mode === "live"} disabled={!liveOk}
+                onChange={() => { setMode("live"); setModeTouched(true); }} />
+              Live
+            </label>
+            <label title="Play a recorded run of this question">
+              <input type="radio" name="mode" checked={mode === "replay"}
+                onChange={() => { setMode("replay"); setModeTouched(true); }} />
+              Instant replay
+            </label>
+          </div>
+          {mode === "live" && status && !liveOk && <div className="snote">{REASON[status.reason ?? ""] ?? "Live runs are not available."} Replays still work.</div>}
+          {mode === "replay" && replayFor && <div className="snote">Plays a run recorded on {replayFor.recorded_at.slice(0, 10)} with {replayFor.model_label}.</div>}
+          {mode === "replay" && q && !replayFor && <div className="snote">No recording of this question yet.</div>}
+        </div>
+        {status && (
+          <div className="sidebox">
+            <div className="slabel">Today</div>
+            <div className="snote">
+              ${status.budget.left_usd.toFixed(2)} of ${status.budget.daily_usd.toFixed(0)} live budget left<br />
+              {status.visitor.runs_left} of {status.visitor.per_day} live runs left for you
+            </div>
+          </div>
+        )}
+        <div className="sidebox sidenote">
+          <div className="snote">
+            Same model ({run?.modelLabel ?? modelLabel} {backendText(run?.backend ?? status?.backend)}), same prompt and tools. Only the data differs.
+          </div>
+          {!status?.freshness && (
+            <div className="snote">
+              Both agents read the same fixed snapshot of the bank, so their answers can be compared directly. Live source changes
+              come later, together with a third agent that reads a nightly warehouse.
+            </div>
+          )}
+        </div>
+      </aside>
+
+      <div className="mainpane">
+        <section className="askbar" id="t-picker">
+          <h1 className="hello">Ask the bank's agents a question</h1>
+          {loadError && <div className="notice">{loadError}</div>}
+          <form
+            className="askrow"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (canSend) begin(mode);
             }}
-          />
-          <div className="cbar">
-            <select
-              className="modelpick"
-              aria-label="Model"
-              title="Both agents use the model you pick"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              disabled={running}
-            >
-              {["good", "weak"].map((k) => {
-                const ms = models.filter((m) => m.tool_use === k);
-                if (!ms.length) return null;
+          >
+            <select className="qpick" aria-label="Question" value={sel} disabled={running}
+              onChange={(e) => { setSel(e.target.value); setNotice(null); }}>
+              {GROUP_ORDER.map((g) => {
+                const qs = questions.filter((x) => x.group === g);
+                if (!qs.length) return null;
                 return (
-                  <optgroup key={k} label={k === "good" ? "Good at tool use" : "Weaker at tool use (may not finish)"}>
-                    {ms.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  <optgroup key={g} label={GROUP_LABELS[g]?.long ?? g}>
+                    {qs.map((x) => <option key={x.id} value={x.id}>{x.text}</option>)}
                   </optgroup>
                 );
               })}
             </select>
-            <span className="mode" role="radiogroup" aria-label="Run mode">
-              <label className={liveOk ? "" : "dis"} title={liveOk ? "Run both agents now" : REASON[status?.reason ?? ""] ?? ""}>
-                <input
-                  type="radio"
-                  name="mode"
-                  checked={mode === "live"}
-                  disabled={!liveOk}
-                  onChange={() => {
-                    setMode("live");
-                    setModeTouched(true);
-                  }}
-                />
-                Live
-              </label>
-              <label title="Play a recorded run of this question">
-                <input
-                  type="radio"
-                  name="mode"
-                  checked={mode === "replay"}
-                  onChange={() => {
-                    setMode("replay");
-                    setModeTouched(true);
-                  }}
-                />
-                Instant replay
-              </label>
-            </span>
-            <span className="budget">
-              {status && (
-                <>
-                  ${status.budget.left_usd.toFixed(2)} of ${status.budget.daily_usd.toFixed(0)} left today ·{" "}
-                  {status.visitor.runs_left} of {status.visitor.per_day} live runs left
-                </>
-              )}
-            </span>
-            <button className="send" id="t-send" type="submit" disabled={!canSend} title="Send to both agents" aria-label="Send">
-              ↑
+            <button className="sendbtn" id="t-send" type="submit" disabled={!canSend}>
+              {mode === "replay" ? "Play recorded run" : "Send to Chat Agent"}
             </button>
-          </div>
+          </form>
           {bot.needed && mode === "live" && <div className="ts" ref={bot.ref} />}
-        </form>
-        {typedMatch && (
-          <div className="match">
-            Live runs use prepared questions so answers can be checked. Closest match: <b>{typedMatch.text}</b>{" "}
-            <button type="button" onClick={() => pick(typedMatch.id)}>Use this</button>
-          </div>
-        )}
-        {typedMatch === null && (
-          <div className="match">Live runs use prepared questions so answers can be checked. Pick one of the suggestions below.</div>
-        )}
-        {mode === "live" && status && !liveOk && (
-          <div className="notice">{REASON[status.reason ?? ""] ?? "Live runs are not available."} Recorded runs are still available.</div>
-        )}
-        {mode === "replay" && q && !replayFor && <div className="notice">There's no recording of this question yet.</div>}
-        {mode === "replay" && replayFor && (
-          <div className="match">
-            Replays a run recorded on {replayFor.recorded_at.slice(0, 10)} with <b>{replayFor.model_label}</b>, step by step as it
-            happened.
-          </div>
-        )}
-        {notice && (
-          <div className="notice">
-            {notice.text}{" "}
-            {notice.replay && (
-              <button type="button" className="chip" onClick={() => begin("replay")}>Watch the recording instead</button>
-            )}
-          </div>
-        )}
-        <div className="chips">
-          {chips.map((x) => (
-            <button type="button" key={x.id} className={"chip" + (x.id === sel ? " sel" : "")} onClick={() => pick(x.id)} disabled={running}>
-              <span className="k">{GROUP_LABELS[x.group]?.short ?? x.group}</span>
-              {x.text.length > 110 ? x.text.slice(0, 108) + "…" : x.text}
-            </button>
-          ))}
-        </div>
-        {q && (
-          <div className="whyline">
-            <b>Why this one?</b> {q.why} Systems: {q.systems.map(sysLabel).join(", ")}.
-          </div>
-        )}
-      </section>
+          {q && (
+            <div className="whyline">
+              <b>Why this one?</b> {q.why} Systems it needs: {q.systems.map(sysLabel).join(", ")}.
+            </div>
+          )}
+          {notice && (
+            <div className="notice">
+              {notice.text}{" "}
+              {notice.replay && <button type="button" className="linkbtn" onClick={() => begin("replay")}>Watch the recording instead</button>}
+            </div>
+          )}
+        </section>
 
-      <section className="cols">
-        <Column arm="direct" state={run?.arms.direct ?? emptyArm()} run={run} now={now} tourId="t-direct" />
-        <Column arm="tapstate" state={run?.arms.tapstate ?? emptyArm()} run={run} now={now} />
-      </section>
-      <p className="samemodel">
-        Same model ({run?.modelLabel ?? modelLabel}
-        {backendText(run?.backend ?? status?.backend)}), same prompt and
-        tools. Only the data differs.
-      </p>
+        <section className="pair">
+          <ChatWindow arm="direct" state={run?.arms.direct ?? emptyArm()} run={run} tourId="t-direct" />
+          <ChatWindow arm="tapstate" state={run?.arms.tapstate ?? emptyArm()} run={run} />
+        </section>
 
-      {run?.error && <div className="notice">The run stopped: {run.error}</div>}
-      {run?.verdict && <VerdictCard run={run} />}
+        {run?.error && <div className="notice">The run stopped: {run.error}</div>}
+        {run?.verdict && <VerdictCard run={run} />}
+
+        <section className="pair">
+          <DetailPanel arm="direct" state={run?.arms.direct ?? emptyArm()} run={run} now={now} tourCounters="t-tokens" />
+          <DetailPanel arm="tapstate" state={run?.arms.tapstate ?? emptyArm()} run={run} now={now} />
+        </section>
+      </div>
       <Tour steps={TOUR} restart={tourKey} />
     </main>
   );

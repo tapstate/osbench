@@ -46,7 +46,9 @@ export default function App() {
   const [status, refresh] = useStatus();
   const loc = useLocation();
   const [tourKey, setTourKey] = useState(0);
-  useEffect(() => window.scrollTo(0, 0), [loc.pathname]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [loc.pathname]);
   return (
     <>
       <header className="top">

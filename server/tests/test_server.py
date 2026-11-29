@@ -375,3 +375,13 @@ def test_bedrock_temperature_rejection_race(data_dir):
 
     res = asyncio.run(backend.run("kimi", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
     assert res.stop == "answered", res.error
+
+
+def test_tool_event_carries_a_small_sample(data_dir):
+    rt = runtime(data_dir)
+    r = rt.call("query_db", {"db_name": "crm", "query": "SELECT * FROM big"})
+    assert r.event["sample"]["columns"] == ["x"] and len(r.event["sample"]["rows"]) == 5
+    assert len(r.event["sample"]["rows"][0][0]) <= 61
+    t = rt.call("list_db", {"db_name": "crm"})
+    assert "customers" in t.event["preview"]
+    assert "sample" not in rt.call("return_answer", {"answer": "1"}).event

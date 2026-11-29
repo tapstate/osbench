@@ -42,12 +42,12 @@ export default function Methods() {
         recordings.
       </p>
 
-      <h2>Live data</h2>
+      <h2>Fixed data, for now</h2>
       <p>
-        A generator writes business events into the six source systems all day: transactions, card freezes, mandate changes,
-        loan payments, service requests. It follows each system's rules, so the systems stay consistent. Tapstate picks up
-        changes by change data capture, and the header shows how far it is behind the sources. The sources reset to the
-        published starting data every night.
+        Both agents read the same fixed snapshot of the bank. Tapstate's copy is built from the six systems by change data
+        capture, and it matches them, so with two agents, live source changes would not change who is right or the token gap.
+        Live changes matter once a third agent reads a nightly warehouse, because that is when stale answers appear. A
+        generator of business events (transactions, card freezes, mandate changes, loan payments) arrives with that agent.
       </p>
 
       <h2>Live runs and recordings</h2>

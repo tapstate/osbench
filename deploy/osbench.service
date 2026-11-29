@@ -1,0 +1,24 @@
+[Unit]
+Description=OSBench demo (Run API and pages)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=osbench
+Group=osbench
+WorkingDirectory=/opt/osbench/server
+EnvironmentFile=/etc/osbench/osbench.env
+# One worker: runs and their event logs live in this process's memory.
+ExecStart=/opt/osbench/venv/bin/uvicorn --factory osbench.api:app_factory --host 127.0.0.1 --port 8765 --workers 1 --proxy-headers
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+# The Python sandbox's files go under var/sandbox, where the Docker daemon can mount them.
+Environment=OSB_SANDBOX_TMP=/opt/osbench/server/var/sandbox
+ReadWritePaths=/opt/osbench/server/var
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

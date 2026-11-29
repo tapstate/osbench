@@ -11,6 +11,7 @@ Every database connection is read-only.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import time
 from dataclasses import dataclass, field
@@ -69,14 +70,28 @@ class Databases:
             c = self.config[name]
             t = c["type"]
             if t == "sqlite":
-                self._open[name] = sqlite3.connect(f"file:{c['path']}?mode=ro", uri=True, check_same_thread=False)
+                conn = sqlite3.connect(f"file:{c['path']}?mode=ro", uri=True, check_same_thread=False)
+                conn.set_authorizer(_sqlite_authorizer)     # no ATTACH: it could create files elsewhere
+                self._open[name] = conn
             elif t == "duckdb":
                 import duckdb
-                self._open[name] = duckdb.connect(c["path"], read_only=True)
+                conn = duckdb.connect(c["path"], read_only=True)
+                # No reading or writing other files, no extensions, and the agent cannot turn this back on.
+                conn.execute("SET enable_external_access = false")
+                conn.execute("SET lock_configuration = true")
+                self._open[name] = conn
             elif t == "postgres":
                 import psycopg
                 conn = psycopg.connect(c["dsn"], autocommit=True)
+                if conn.execute("SELECT current_setting('is_superuser')").fetchone()[0] == "on" and \
+                        os.environ.get("OSB_ALLOW_PG_SUPERUSER") != "1":
+                    conn.close()
+                    # A superuser can run shell commands (COPY ... TO PROGRAM) even in a read-only session.
+                    raise PermissionError("refusing to run agent queries as a Postgres superuser; connect as the "
+                                          "read-only role (deploy/postgres-readonly.sql), or set "
+                                          "OSB_ALLOW_PG_SUPERUSER=1 on a private test machine")
                 conn.execute("SET default_transaction_read_only = on")
+                conn.execute("SET statement_timeout = '20s'")
                 self._open[name] = conn
             elif t == "mongo":
                 from pymongo import MongoClient
@@ -90,7 +105,11 @@ class Databases:
         t = c["type"]
         if t == "mongo":
             q = json.loads(query)
-            coll = conn[c.get("collection_alias", {}).get(q["collection"], q["collection"])]
+            _check_mongo(q)
+            alias = c.get("collection_alias")
+            if alias and q["collection"] not in alias:
+                raise KeyError(f"unknown collection {q['collection']!r}; collections: {', '.join(alias)}")
+            coll = conn[(alias or {}).get(q["collection"], q["collection"])]
             if "pipeline" in q:
                 cur = coll.aggregate(q["pipeline"])
             else:
@@ -132,6 +151,49 @@ class Databases:
             except Exception:
                 pass
         self._open.clear()
+
+
+SAMPLE_ROWS = 5
+SAMPLE_VALUE_CHARS = 60
+PREVIEW_SHOW = 600
+
+
+def _sample(result) -> dict:
+    """What the page shows of a result: the first rows as a small table, or the start of the text."""
+    if isinstance(result, list) and result and all(isinstance(r, dict) for r in result[:SAMPLE_ROWS]):
+        rows = json.loads(_json(result[:SAMPLE_ROWS]))
+        cut = lambda v: v if not isinstance(v, str) or len(v) <= SAMPLE_VALUE_CHARS else v[:SAMPLE_VALUE_CHARS] + "…"
+        cols = list(dict.fromkeys(k for r in rows for k in r))[:8]
+        return {"sample": {"columns": cols, "rows": [[_short(cut(r.get(c))) for c in cols] for r in rows]}}
+    text = result if isinstance(result, str) else _json(result)
+    return {"preview": text[:PREVIEW_SHOW] + ("…" if len(text) > PREVIEW_SHOW else "")}
+
+
+def _short(v):
+    """Nested values (Mongo documents) are shown as short JSON."""
+    if isinstance(v, (dict, list)):
+        s = json.dumps(v, default=str)
+        return s if len(s) <= SAMPLE_VALUE_CHARS else s[:SAMPLE_VALUE_CHARS] + "…"
+    return v
+
+
+MONGO_FORBIDDEN = {"$out", "$merge", "$function", "$accumulator", "$where"}
+
+
+def _check_mongo(q):
+    """Rejects operators that write (or run JavaScript), wherever they appear in the query."""
+    if isinstance(q, dict):
+        for k, v in q.items():
+            if k in MONGO_FORBIDDEN:
+                raise PermissionError(f"{k} is not allowed; queries are read-only")
+            _check_mongo(v)
+    elif isinstance(q, list):
+        for v in q:
+            _check_mongo(v)
+
+
+def _sqlite_authorizer(action, *_):
+    return sqlite3.SQLITE_DENY if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH) else sqlite3.SQLITE_OK
 
 
 def _plain(doc):
@@ -188,6 +250,8 @@ class ToolRuntime:
                      duration_s=round(time.time() - start, 3))
         if not ok:
             event["error"] = serialized[:300]
+        elif name != "return_answer":
+            event.update(_sample(result))
         return ToolResult(text=text, event=event, answer=answer)
 
     def close(self):
