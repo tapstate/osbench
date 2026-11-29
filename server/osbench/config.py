@@ -74,6 +74,8 @@ class Domain:
     arms: dict[str, Arm]
     questions: dict[str, Question]
     pair: tuple[str, str] = ("direct", "tapstate")      # the two agents a run compares unless it names others
+    # On a freshness question, all three side by side: current but costly, cheap but a day old, and both.
+    freshness_arms: tuple = ()
 
 
 def load_domain(name: str, data_dir: Path = DATA_DIR) -> Domain:
@@ -92,7 +94,7 @@ def load_domain(name: str, data_dir: Path = DATA_DIR) -> Domain:
                                    live=q.get("live") or answers.get(q["id"]), freshness=q.get("freshness", False))
                  for q in qs}
     pair = tuple(raw.get("pair", ("direct", "tapstate")))
-    return Domain(name=name, arms=arms, questions=questions, pair=pair)
+    return Domain(name=name, arms=arms, questions=questions, pair=pair, freshness_arms=tuple(raw.get("freshness_arms", ())))
 
 
 def load_models(data_dir: Path = DATA_DIR) -> tuple[str, dict[str, Model]]:

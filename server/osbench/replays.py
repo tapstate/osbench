@@ -53,7 +53,7 @@ def safe_name(s: str) -> str:
 
 def file_name(question_id: str, model: str, pair: tuple = ("direct", "tapstate")) -> str:
     # The Phase 1 pair keeps its original names; any other pair is named after its two agents.
-    extra = "" if tuple(pair) == ("direct", "tapstate") else f"__{pair[0]}-{pair[1]}"
+    extra = "" if tuple(pair) == ("direct", "tapstate") else "__" + "-".join(pair)
     return f"{safe_name(question_id)}__{safe_name(model)}{extra}.json"
 
 

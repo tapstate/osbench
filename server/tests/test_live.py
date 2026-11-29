@@ -249,3 +249,56 @@ def test_next_date():
     assert g.next_date("2026-07-10", "quarterly", TODAY) == "2026-10-10"
     assert g.next_date("2026-07-10", "weekly", TODAY) == "2026-07-17"
     assert g.next_date(None, "yearly", TODAY) == "2027-11-29"
+
+
+def test_three_agent_verdict(data_dir):
+    q = load_domain("toy", data_dir).questions["toy-1"]
+
+    def arm(answer, tokens):
+        return {"answer": answer, "submitted": True, "tokens": {"total": tokens}, "elapsed_s": 5}
+    exp = Expected(at_load=["count", 0])
+    exp.add(["count", 68])
+    v = verdict(q, {"direct": arm("68", 90000), "warehouse": arm("0 as of last night", 15000), "tapstate": arm("68", 20000)},
+                "m", True, expected=exp)
+    assert v["winner"] == "tapstate" and v["pair"] == ["direct", "warehouse", "tapstate"]
+    assert "Direct sources and Tapstate correct, nightly warehouse not" in v["why"] and "4.5x fewer" in v["why"]
+    assert "right as of the nightly load" in v["why"]
+    assert v["ratios"]["direct"]["tokens"] == 4.5 and v["ratios"]["tapstate"]["tokens"] == 1.0
+    v = verdict(q, {"direct": arm("68", 21000), "warehouse": arm("0", 15000), "tapstate": arm("68", 20000)}, "m", True,
+                expected=exp)
+    assert v["winner"] == "tie" and v["tied"] == ["tapstate", "direct"]
+    v = verdict(q, {"direct": arm("1", 1), "warehouse": arm("2", 1), "tapstate": arm(None, 1)}, "m", True, expected=exp)
+    assert v["winner"] is None and v["why"] == "No agent answered correctly."
+
+
+def test_freshness_question_runs_three_agents(data_dir):
+    import yaml
+    dom_dir = data_dir / "toy"
+    raw = yaml.safe_load((dom_dir / "arms.yaml").read_text())
+    raw["arms"]["warehouse"] = {**raw["arms"]["tapstate"], "label": "Nightly warehouse"}
+    raw["freshness_arms"] = ["direct", "warehouse", "tapstate"]
+    (dom_dir / "arms.yaml").write_text(yaml.safe_dump(raw))
+    dom = load_domain("toy", data_dir)
+    q = dom.questions["toy-1"]
+    mgr = RunManager(dom, FakeBackend({"*": [("return_answer", {"answer": "1"})]}), sandbox_mode="local")
+    assert mgr.pair(None, q) == ("direct", "tapstate")
+    q.freshness = True
+    assert mgr.pair(None, q) == ("direct", "warehouse", "tapstate")
+    assert mgr.pair(["warehouse", "tapstate"], q) == ("warehouse", "tapstate")
+    with pytest.raises(ValueError):
+        mgr.pair(["direct", "direct"], q)
+
+    async def go():
+        run = mgr.start("toy-1", "model-a")
+        return run, [ev async for ev in run.stream()]
+    run, evs = asyncio.run(go())
+    assert {e["arm"] for e in evs if e["type"] == "done"} == {"direct", "warehouse", "tapstate"}
+    assert list(run.result["arms"]) == ["direct", "warehouse", "tapstate"]
+    assert run.result["verdict"]["winner"] == "tie"
+
+
+def test_three_agent_runs_reserve_more():
+    from osbench.guards import Guards, Ledger, Price
+    import tempfile
+    g3 = Guards(Ledger(tempfile.mktemp(suffix=".db")), {"m": Price(1.0, 1.0)}, reserve_tokens=400_000)
+    assert g3.estimate("m", 3) == pytest.approx(g3.estimate("m") * 1.5)

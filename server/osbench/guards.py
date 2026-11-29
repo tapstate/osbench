@@ -128,11 +128,12 @@ class Guards:
         """A visitor is a salted hash of their address for the day; the address itself is not kept."""
         return hashlib.sha256(f"{self.salt}|{today()}|{ip}".encode()).hexdigest()[:16]
 
-    def estimate(self, model: str) -> float:
+    def estimate(self, model: str, agents: int = 2) -> float:
+        """The worst case of one run: reserve_tokens covers two agents; a three-agent run books more."""
         p = self.prices.get(model)
         if p is None:
             return 0.0
-        return p.cost({"input": self.reserve_tokens})
+        return p.cost({"input": self.reserve_tokens * agents / 2})
 
     def cost(self, model: str, arms: dict) -> float:
         p = self.prices.get(model)
@@ -140,7 +141,7 @@ class Guards:
             return 0.0
         return round(sum(p.cost(a.get("tokens", {})) for a in arms.values()), 6)
 
-    def admit(self, run_id: str, model: str, visitor: str, queue_len: int) -> float:
+    def admit(self, run_id: str, model: str, visitor: str, queue_len: int, agents: int = 2) -> float:
         """Raises Refused, or books the run's reservation and returns it."""
         if not self.live:
             raise Refused("live_off", "Live runs are switched off right now. Replays are still available.", 503)
@@ -150,7 +151,7 @@ class Guards:
             raise Refused("one_at_a_time", "You already have a live run in progress. Wait for its verdict first.")
         if queue_len >= self.max_queue:
             raise Refused("busy", "Every live slot is busy and the queue is full. Try again in a minute, or watch a replay.")
-        usd = self.estimate(model)
+        usd = self.estimate(model, agents)
         self.ledger.reserve(run_id, usd, model, visitor, self.daily_usd, self.per_visitor)
         self.active[visitor] = run_id
         return usd

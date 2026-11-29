@@ -88,11 +88,15 @@ class RunManager:
     def new_id(self) -> str:
         return uuid.uuid4().hex[:12]
 
-    def pair(self, arms=None) -> tuple:
-        """The two agents a run compares, checked against the domain's arms."""
-        pair = tuple(arms or self.domain.pair)
-        if len(pair) != 2 or pair[0] == pair[1] or any(a not in self.domain.arms for a in pair):
-            raise ValueError(f"a run compares two different agents of: {', '.join(self.domain.arms)}")
+    def pair(self, arms=None, question: Question | None = None) -> tuple:
+        """The agents a run compares, two or three, checked against the domain's arms. Without a choice:
+        the domain's freshness_arms for a freshness question, its pair for any other."""
+        if not arms:
+            arms = self.domain.freshness_arms if question and question.freshness and self.domain.freshness_arms \
+                else self.domain.pair
+        pair = tuple(arms)
+        if len(pair) not in (2, 3) or len(set(pair)) != len(pair) or any(a not in self.domain.arms for a in pair):
+            raise ValueError(f"a run compares two or three different agents of: {', '.join(self.domain.arms)}")
         return pair
 
     def runnable(self, q: Question) -> bool:
@@ -103,7 +107,7 @@ class RunManager:
               on_done: Callable[[Run], Awaitable[None] | None] | None = None, arms=None) -> Run:
         q = self.domain.questions[question_id]
         run = Run(id=run_id or self.new_id(), question=q, model=model, backend=self.backend.name,
-                  comparable=self.backend.comparable, arms=self.pair(arms), text=q.text)
+                  comparable=self.backend.comparable, arms=self.pair(arms, q), text=q.text)
         self.runs[run.id] = run
         run.task = asyncio.create_task(self._execute(run, on_done))
         return run
