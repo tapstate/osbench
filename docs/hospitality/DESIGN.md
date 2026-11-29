@@ -174,9 +174,17 @@ Two small additions:
 1. **`%(now)s` in live SQL.** `live.py` passes `%(today)s` only. Hotel answers depend on the clock too: an open bill, a room inspected before or after a check-in. I would add `%(now)s`, the site time as ISO text, next to it. It is a two-line change, and I'll agree it with the thread that owns the web app before adding it.
 2. **The rolling business date in the reset** (above). It lives in the hotel generator, so the bank's reset is unchanged.
 
+Agreed with the retail thread (PR #12), so both industries plug in the same way:
+
+- Each domain has one generator module with the same three entry points: `baseline(conn, business_date, seed)`, `events(conn, rng, now)` for the live stream, and one shared reset script that takes the domain name.
+- Each domain gets its own `<domain>src` Postgres database with one schema per system, and `deploy/<domain>src-roles.sql` modelled on the bank roles.
+- `live.json` uses the bank format, with `protected_customers` covering the single-guest subjects.
+- This PR's build adds `%(now)s` and the per-date baseline. Retail reuses both as they are.
+- Neither industry touches the web app's UI.
+
 ## Build plan, after this is approved
 
-1. Generator package `server/osbench/hotel/` (or `server/data/hotel/generator/`, matching wherever retail lands), with the baseline writer for `hotelsrc`, the per-schema roles, and the nightly regenerate-and-reset.
+1. A generator module for `hotel` with `baseline` and `events`, the shared reset script with the per-date baseline, `%(now)s` in `live.py`, and `deploy/hotelsrc-roles.sql`.
 2. `arms.yaml`, `catalog.yaml`, the three descriptions, `questions.json` and `live.json`, plus tests that the Python and SQL answers agree at the seed, as `tests/test_live.py` does for bank.
 3. The Tapstate view builder for the seven collections, and a verifier that checks it field for field against the sources.
 4. The live event stream on the same rules, with protected subjects.
