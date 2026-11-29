@@ -351,3 +351,27 @@ def test_bedrock_retries_model_error(data_dir):
 def test_python_runs_with_nothing_stored():
     """The first tool call can be execute_python, before any result is stored."""
     assert Sandbox(mode="local").run("print(6 * 7)", {}).strip() == "42"
+
+
+def test_bedrock_temperature_rejection_race(data_dir):
+    """Both agents start at once: the other agent may already have marked the model as rejecting
+    temperature while this agent's request (sent with it) is still failing."""
+    class ValidationException(Exception):
+        pass
+
+    backend = BedrockBackend(client=None)
+
+    class Racy(StubBedrock):
+        def converse(self, **kw):
+            if "temperature" in kw["inferenceConfig"]:
+                backend.no_temperature.add(kw["modelId"])      # the other agent got there first
+                raise ValidationException("This model doesn't support the temperature field.")
+            return super().converse(**kw)
+
+    backend.client = Racy()
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(backend.run("kimi", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
+    assert res.stop == "answered", res.error

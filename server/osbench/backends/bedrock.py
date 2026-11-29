@@ -39,7 +39,11 @@ class BedrockBackend(Backend):
     def __init__(self, client=None, region: str | None = None, max_output_tokens: int = 4096):
         if client is None:
             import boto3
-            client = boto3.client("bedrock-runtime", region_name=region or os.environ.get("AWS_REGION", "us-east-1"))
+            from botocore.config import Config
+            # Throttling is common on shared cross-region profiles (Kimi K3 through "global."): back off
+            # and retry well past botocore's default of 2 retries before giving up on the turn.
+            client = boto3.client("bedrock-runtime", region_name=region or os.environ.get("AWS_REGION", "us-east-1"),
+                                  config=Config(retries={"mode": "adaptive", "max_attempts": 10}, read_timeout=120))
         self.client = client
         self.max_output_tokens = max_output_tokens
         self.no_temperature: set[str] = set()    # models that reject the temperature setting
@@ -62,7 +66,8 @@ class BedrockBackend(Backend):
             try:
                 return self.client.converse(modelId=model, inferenceConfig=cfg, **kw)
             except Exception as e:
-                if model not in self.no_temperature and rejects_temperature(e):
+                if "temperature" in cfg and rejects_temperature(e):
+                    # The set may already hold the model: both agents send their first call at once.
                     self.no_temperature.add(model)
                     continue
                 if type(e).__name__ == "ModelErrorException" and attempt < MODEL_ERROR_RETRIES:
