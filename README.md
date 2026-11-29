@@ -8,8 +8,9 @@ compares correctness, tokens, time and turns, and names a winner by fixed rules.
 
 ![The demo replaying a recorded run: the direct agent needs 9 tool calls and 32,238 tokens, the Tapstate agent 2 calls and 3,770 tokens, for the same correct answer](docs/images/demo-replay.png)
 
-_A recorded run of "total loan outstanding per customer segment" with Kimi K3 on AWS Bedrock. Both
-agents are correct, and the Tapstate agent uses 8.55x fewer tokens._
+_"Total loan outstanding per customer segment", run with Kimi K3 on AWS Bedrock on 29 Nov 2026,
+on the earlier Indian edition of the bank (amounts in rupees). Both agents are correct, and the
+Tapstate agent uses 8.55x fewer tokens._
 
 The site will run at osbench.tapstate.com, with the models called through AWS Bedrock. The question
 set and its measured results build on [agent-state-bench](https://github.com/tapstate/agent-state-bench),
@@ -147,9 +148,11 @@ sequenceDiagram
 - **Read-only access.** Every database connection is read-only. The server refuses to run agent
   SQL as a Postgres superuser, and MongoDB stages that write or run code (`$out`, `$merge`,
   `$where`, `$function`) are refused.
-- **Replays.** Recorded runs keep every event. "Instant replay" plays them back exactly, with long
-  pauses shortened. Replays also cover visitors when live runs are off, over budget or queued out
-  ([`replays.py`](server/osbench/replays.py)).
+- **Replays.** A recorded run keeps every event, and "Instant replay" plays it back exactly, with
+  long pauses shortened. When a question has a recording, it also covers visitors while live runs
+  are off, over budget or queued out ([`replays.py`](server/osbench/replays.py)). Recordings are
+  made with `scripts/record.py` and live in `server/data/bank/replays/`. None are published for the
+  current edition of the data yet.
 
 ## The verdict
 
@@ -238,7 +241,7 @@ queries.
 - **Per visitor:** 5 live runs a day, one at a time. Visitors are told apart by a salted daily hash
   of their address, and addresses are not stored.
 - **Queue:** four runs at once and a bounded queue. A refused live run is offered the recording of
-  the same question.
+  the same question when there is one.
 - **Optional extras:** a Cloudflare Turnstile bot check, and `OSB_LIVE=off` to turn live runs off
   while replays keep working.
 - **Prices:** these are in [`data/models.yaml`](server/data/models.yaml), and a model without a
@@ -328,8 +331,8 @@ cd server && uvicorn --factory osbench.api:app_factory --port 8000
 ```
 
 Without `OSB_ORACLE_DSN`, the freshness questions are refused and the rest run against fixed
-answers. Replays need no databases or model at all: set `OSB_LIVE=off` and pick
-"Instant replay". [`server/README.md`](server/README.md) lists every setting and API route.
+answers. Replays, where recordings exist, need no databases or model at all: set `OSB_LIVE=off`
+and pick "Instant replay". [`server/README.md`](server/README.md) lists every setting and API route.
 
 ### 3. Live data (roles, baseline, warehouse, generator)
 
@@ -379,9 +382,9 @@ step that costs money or makes the site public needs an explicit go-ahead.
 ## Coming next
 
 - A Singapore edition of the bank is in progress. It adds local names, addresses and phone numbers,
-  SGD amounts, PayNow, GIRO and FAST payment rails, and 00:00 Singapore time for the nightly reset.
+  amounts in Singapore dollars at local price levels (not converted at the exchange rate), PayNow,
+  GIRO and FAST payment rails, and 00:00 Singapore time for the nightly reset.
   Key formats and the mechanism stay the same.
-- The direct agent's recordings are being re-made on the banksrc setup.
 - Hospitality and retail datasets will follow, as described in the plan.
 
 ## License
