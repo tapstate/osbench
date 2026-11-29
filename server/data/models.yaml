@@ -13,7 +13,7 @@
 #   pricing page for the region before going live.
 # Region: the ids below are the ones that work in ap-southeast-1 (checked 2026-11-29). Models with no
 #   on-demand id or inference profile in that region are kept, public: false, with a note saying so.
-default: apac.amazon.nova-pro-v1:0
+default: global.moonshotai.kimi-k3
 models:
   - id: apac.amazon.nova-pro-v1:0
     price: {input: 0.8, output: 3.2}
@@ -42,11 +42,12 @@ models:
     tool_use: good
     note: Offered in ap-southeast-1 through the global profile; not yet reviewed for the public picker.
   - id: global.moonshotai.kimi-k3
+    price: {input: 3.0, output: 15.0}
     label: Kimi K3
     provider: Moonshot AI
-    public: false
+    public: true
     tool_use: good
-    note: Works in ap-southeast-1 through the global profile; rejects any temperature, so it runs at its default. Not yet reviewed for the public picker.
+    note: The default. Global cross-region profile from ap-southeast-1 (price is AWS's global-standard on-demand rate there, checked 2026-11-29). Rejects any temperature, so it runs at its default and repeated runs can differ.
   - id: global.zai.glm-5.3
     label: GLM 5.3
     provider: Z.ai

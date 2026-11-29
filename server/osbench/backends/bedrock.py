@@ -27,6 +27,11 @@ MODEL_ERROR_RETRIES = 2
 RETRY_TEMPERATURE = 0.5
 
 
+THROTTLED = {"ThrottlingException", "ServiceQuotaExceededException", "TooManyRequestsException"}
+THROTTLED_TEXT = ("Bedrock throttled this model: too many requests for its quota on this account, even after "
+                  "retrying. Try again in a minute, or pick another model.")
+
+
 def rejects_temperature(e: Exception) -> bool:
     """Some Bedrock models (e.g. Kimi K3) refuse any temperature value with a ValidationException."""
     return type(e).__name__ == "ValidationException" and "temperature" in str(e)
@@ -39,7 +44,11 @@ class BedrockBackend(Backend):
     def __init__(self, client=None, region: str | None = None, max_output_tokens: int = 4096):
         if client is None:
             import boto3
-            client = boto3.client("bedrock-runtime", region_name=region or os.environ.get("AWS_REGION", "us-east-1"))
+            from botocore.config import Config
+            # Throttling is common on shared cross-region profiles (Kimi K3 through "global."): back off
+            # and retry well past botocore's default of 2 retries before giving up on the turn.
+            client = boto3.client("bedrock-runtime", region_name=region or os.environ.get("AWS_REGION", "us-east-1"),
+                                  config=Config(retries={"mode": "adaptive", "max_attempts": 10}, read_timeout=120))
         self.client = client
         self.max_output_tokens = max_output_tokens
         self.no_temperature: set[str] = set()    # models that reject the temperature setting
@@ -62,7 +71,8 @@ class BedrockBackend(Backend):
             try:
                 return self.client.converse(modelId=model, inferenceConfig=cfg, **kw)
             except Exception as e:
-                if model not in self.no_temperature and rejects_temperature(e):
+                if "temperature" in cfg and rejects_temperature(e):
+                    # The set may already hold the model: both agents send their first call at once.
                     self.no_temperature.add(model)
                     continue
                 if type(e).__name__ == "ModelErrorException" and attempt < MODEL_ERROR_RETRIES:
@@ -95,7 +105,10 @@ class BedrockBackend(Backend):
                 res.stop = "timeout"
                 return res
             except Exception as e:
-                res.stop, res.error = "error", f"{type(e).__name__}: {e}"
+                if type(e).__name__ in THROTTLED:
+                    res.stop, res.error = "throttled", THROTTLED_TEXT
+                else:
+                    res.stop, res.error = "error", f"{type(e).__name__}: {e}"
                 return res
             res.turns += 1
             turn_tokens = usage_tokens(resp.get("usage", {}))

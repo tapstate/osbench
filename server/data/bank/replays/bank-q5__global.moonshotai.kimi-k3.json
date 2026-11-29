@@ -1,0 +1,387 @@
+{
+ "question_id": "bank-q5",
+ "model": "global.moonshotai.kimi-k3",
+ "model_label": "Kimi K3",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:34:25+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q5",
+    "group": "one_customer",
+    "systems": [
+     "core_banking",
+     "cards"
+    ],
+    "text": "Customer CUST_0FE6E9CD has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
+    "why": "The systems write the customer key differently, so the direct agent must map keys, but only for one customer.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 37634,
+     "tapstate_median_tokens": 16556
+    }
+   },
+   "model": "global.moonshotai.kimi-k3",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.14,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 7,
+    "output": 153,
+    "cache_read": 0,
+    "cache_write": 1470,
+    "total": 1630
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 153,
+    "cache_read": 0,
+    "cache_write": 1470,
+    "total": 1630
+   },
+   "text": ""
+  },
+  {
+   "seq": 3,
+   "t": 1.14,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\": \"customer\", \"filter\": {\"customer_id\": \"CUST_0FE6E9CD\"}, \"projection\": {\"cards.card_id\": 1, \"cards.status\": 1, \"cards.linked_account\": 1}}",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 208,
+   "context_chars": 208,
+   "duration_s": 0.005
+  },
+  {
+   "seq": 4,
+   "t": 1.57,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 7,
+    "output": 406,
+    "cache_read": 0,
+    "cache_write": 1556,
+    "total": 1969
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 406,
+    "cache_read": 0,
+    "cache_write": 1556,
+    "total": 1969
+   },
+   "text": "I'll start by finding the customer's accounts in core_banking and examining the cards table structure."
+  },
+  {
+   "seq": 5,
+   "t": 1.63,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "core_banking",
+   "input": "SELECT account_id, account_type, status FROM accounts WHERE customer_id = 'CUST_0FE6E9CD'",
+   "rows": 2,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 158,
+   "context_chars": 158,
+   "duration_s": 0.053
+  },
+  {
+   "seq": 6,
+   "t": 1.63,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "cards",
+   "input": "SELECT * FROM cards LIMIT 5",
+   "rows": 5,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 800,
+   "context_chars": 800,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 7,
+   "t": 2.09,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 14,
+    "output": 285,
+    "cache_read": 1470,
+    "cache_write": 1743,
+    "total": 3512
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 132,
+    "cache_read": 1470,
+    "cache_write": 273,
+    "total": 1882
+   },
+   "text": ""
+  },
+  {
+   "seq": 8,
+   "t": 2.09,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "Customer CUST_0FE6E9CD has 2 frozen cards:\n- CARD60216, linked to account SB7029842045\n- CARD35862, linked to account SB7029842045",
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 9,
+   "t": 2.09,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "Customer CUST_0FE6E9CD has 2 frozen cards:\n- CARD60216, linked to account SB7029842045\n- CARD35862, linked to account SB7029842045",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 2,
+   "tool_calls": 2,
+   "tokens": {
+    "input": 14,
+    "output": 285,
+    "cache_read": 1470,
+    "cache_write": 1743,
+    "total": 3512
+   },
+   "elapsed_s": 2.09,
+   "error": null
+  },
+  {
+   "seq": 10,
+   "t": 3.02,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 14,
+    "output": 695,
+    "cache_read": 1556,
+    "cache_write": 2384,
+    "total": 4649
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 289,
+    "cache_read": 1556,
+    "cache_write": 828,
+    "total": 2680
+   },
+   "text": ""
+  },
+  {
+   "seq": 11,
+   "t": 3.02,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "cards",
+   "input": "SELECT card_id, account_no, card_type, network, status FROM cards WHERE account_no IN (7029842045, 1291297546)",
+   "rows": 2,
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 234,
+   "context_chars": 234,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 12,
+   "t": 3.03,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "cards",
+   "input": "SELECT DISTINCT status FROM cards",
+   "rows": 2,
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 44,
+   "context_chars": 44,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 13,
+   "t": 4.49,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 21,
+    "output": 984,
+    "cache_read": 3940,
+    "cache_write": 2848,
+    "total": 7793
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 289,
+    "cache_read": 2384,
+    "cache_write": 464,
+    "total": 3144
+   },
+   "text": ""
+  },
+  {
+   "seq": 14,
+   "t": 4.49,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "Customer CUST_0FE6E9CD has two frozen cards, both linked to the same savings account:\n\n1. Card CARD60216 (DEBIT, RUPAY) \u2014 linked to account SB7029842045\n2. Card CARD35862 (CREDIT, MASTERCARD) \u2014 linked to account SB7029842045\n\n(The customer's other account, CA1291297546, has no cards linked to it.)",
+   "ok": true,
+   "key": "var_call_5",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 15,
+   "t": 4.49,
+   "arm": "direct",
+   "type": "done",
+   "answer": "Customer CUST_0FE6E9CD has two frozen cards, both linked to the same savings account:\n\n1. Card CARD60216 (DEBIT, RUPAY) \u2014 linked to account SB7029842045\n2. Card CARD35862 (CREDIT, MASTERCARD) \u2014 linked to account SB7029842045\n\n(The customer's other account, CA1291297546, has no cards linked to it.)",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 3,
+   "tool_calls": 5,
+   "tokens": {
+    "input": 21,
+    "output": 984,
+    "cache_read": 3940,
+    "cache_write": 2848,
+    "total": 7793
+   },
+   "elapsed_s": 4.49,
+   "error": null
+  },
+  {
+   "seq": 16,
+   "t": 4.49,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "Customer CUST_0FE6E9CD has two frozen cards, both linked to the same savings account:\n\n1. Card CARD60216 (DEBIT, RUPAY) \u2014 linked to account SB7029842045\n2. Card CARD35862 (CREDIT, MASTERCARD) \u2014 linked to account SB7029842045\n\n(The customer's other account, CA1291297546, has no cards linked to it.)",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 3,
+     "tool_calls": 5,
+     "tokens": {
+      "input": 21,
+      "output": 984,
+      "cache_read": 3940,
+      "cache_write": 2848,
+      "total": 7793
+     },
+     "elapsed_s": 4.49,
+     "error": null,
+     "correct": true
+    },
+    "tapstate": {
+     "answer": "Customer CUST_0FE6E9CD has 2 frozen cards:\n- CARD60216, linked to account SB7029842045\n- CARD35862, linked to account SB7029842045",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 2,
+     "tool_calls": 2,
+     "tokens": {
+      "input": 14,
+      "output": 285,
+      "cache_read": 1470,
+      "cache_write": 1743,
+      "total": 3512
+     },
+     "elapsed_s": 2.09,
+     "error": null,
+     "correct": true
+    }
+   },
+   "verdict": {
+    "winner": "tapstate",
+    "why": "Both correct; Tapstate used 2.22x fewer tokens.",
+    "token_ratio": 2.22,
+    "latency_ratio": 2.15,
+    "expected": "CARD60216, CARD35862; CARD60216: SB7029842045; CARD35862: SB7029842045",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "Customer CUST_0FE6E9CD has two frozen cards, both linked to the same savings account:\n\n1. Card CARD60216 (DEBIT, RUPAY) \u2014 linked to account SB7029842045\n2. Card CARD35862 (CREDIT, MASTERCARD) \u2014 linked to account SB7029842045\n\n(The customer's other account, CA1291297546, has no cards linked to it.)",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 3,
+    "tool_calls": 5,
+    "tokens": {
+     "input": 21,
+     "output": 984,
+     "cache_read": 3940,
+     "cache_write": 2848,
+     "total": 7793
+    },
+    "elapsed_s": 4.49,
+    "error": null,
+    "correct": true
+   },
+   "tapstate": {
+    "answer": "Customer CUST_0FE6E9CD has 2 frozen cards:\n- CARD60216, linked to account SB7029842045\n- CARD35862, linked to account SB7029842045",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 2,
+    "tool_calls": 2,
+    "tokens": {
+     "input": 14,
+     "output": 285,
+     "cache_read": 1470,
+     "cache_write": 1743,
+     "total": 3512
+    },
+    "elapsed_s": 2.09,
+    "error": null,
+    "correct": true
+   }
+  },
+  "verdict": {
+   "winner": "tapstate",
+   "why": "Both correct; Tapstate used 2.22x fewer tokens.",
+   "token_ratio": 2.22,
+   "latency_ratio": 2.15,
+   "expected": "CARD60216, CARD35862; CARD60216: SB7029842045; CARD35862: SB7029842045",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}
