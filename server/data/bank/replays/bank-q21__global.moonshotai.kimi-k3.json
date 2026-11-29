@@ -1,0 +1,491 @@
+{
+ "question_id": "bank-q21",
+ "model": "global.moonshotai.kimi-k3",
+ "model_label": "Kimi K3",
+ "backend": "bedrock",
+ "comparable": true,
+ "recorded_at": "2026-11-29T14:34:55+00:00",
+ "events": [
+  {
+   "seq": 1,
+   "t": 0.0,
+   "type": "started",
+   "question": {
+    "id": "bank-q21",
+    "group": "many_customers",
+    "systems": [
+     "crm",
+     "lending"
+    ],
+    "text": "For each customer segment (HNI, AFFLUENT, MASS), what is the total outstanding amount across all loans held by customers in that segment? Give amounts in rupees to two decimals.",
+    "why": "The direct agent must pull rows for every matching customer from several systems and join them itself.",
+    "recorded": {
+     "model": "claude-opus-5-5",
+     "runs": 5,
+     "batch": "2026-11-25",
+     "direct_median_tokens": 105200,
+     "tapstate_median_tokens": 16407
+    }
+   },
+   "model": "global.moonshotai.kimi-k3",
+   "backend": "bedrock",
+   "comparable": true
+  },
+  {
+   "seq": 2,
+   "t": 1.32,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 7,
+    "output": 226,
+    "cache_read": 0,
+    "cache_write": 1553,
+    "total": 1786
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 226,
+    "cache_read": 0,
+    "cache_write": 1553,
+    "total": 1786
+   },
+   "text": ""
+  },
+  {
+   "seq": 3,
+   "t": 1.33,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "crm",
+   "input": "crm",
+   "rows": 3,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 43,
+   "context_chars": 43,
+   "duration_s": 0.004
+  },
+  {
+   "seq": 4,
+   "t": 1.36,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "list_db",
+   "system": "lending",
+   "input": "lending",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 9,
+   "context_chars": 9,
+   "duration_s": 0.029
+  },
+  {
+   "seq": 5,
+   "t": 1.4,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 1,
+   "tokens": {
+    "input": 7,
+    "output": 246,
+    "cache_read": 0,
+    "cache_write": 1467,
+    "total": 1720
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 246,
+    "cache_read": 0,
+    "cache_write": 1467,
+    "total": 1720
+   },
+   "text": ""
+  },
+  {
+   "seq": 6,
+   "t": 1.41,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "bank_state",
+   "input": "{\"collection\": \"customer\", \"pipeline\": [{\"$unwind\": \"$loans\"}, {\"$group\": {\"_id\": \"$profile.segment\", \"total_outstanding\": {\"$sum\": \"$loans.outstanding\"}, \"loan_count\": {\"$sum\": 1}}}, {\"$project\": {\"_id\": 0, \"segment\": \"$_id\", \"total_outstanding\": 1, \"loan_count\": 1}}, {\"$sort\": {\"segment\": 1}}]}",
+   "rows": 3,
+   "ok": true,
+   "key": "var_call_1",
+   "result_chars": 226,
+   "context_chars": 226,
+   "duration_s": 0.008
+  },
+  {
+   "seq": 7,
+   "t": 3.39,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 14,
+    "output": 565,
+    "cache_read": 1553,
+    "cache_write": 1872,
+    "total": 4004
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 339,
+    "cache_read": 1553,
+    "cache_write": 319,
+    "total": 2218
+   },
+   "text": ""
+  },
+  {
+   "seq": 8,
+   "t": 3.39,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "crm",
+   "input": "{\"collection\":\"customers\",\"projection\":{\"_id\":1,\"segment\":1},\"limit\":10}",
+   "rows": 10,
+   "ok": true,
+   "key": "var_call_3",
+   "result_chars": 459,
+   "context_chars": 459,
+   "duration_s": 0.001
+  },
+  {
+   "seq": 9,
+   "t": 3.39,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT borrower_ref, loan_id, loan_type, outstanding, status FROM loans LIMIT 10",
+   "rows": 10,
+   "ok": true,
+   "key": "var_call_4",
+   "result_chars": 1275,
+   "context_chars": 1275,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 10,
+   "t": 3.39,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT status, COUNT(*) AS n, SUM(outstanding) AS total_outstanding FROM loans GROUP BY status ORDER BY status",
+   "rows": 1,
+   "ok": true,
+   "key": "var_call_5",
+   "result_chars": 69,
+   "context_chars": 69,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 11,
+   "t": 3.46,
+   "arm": "tapstate",
+   "type": "turn",
+   "turn": 2,
+   "tokens": {
+    "input": 14,
+    "output": 453,
+    "cache_read": 1467,
+    "cache_write": 1836,
+    "total": 3770
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 207,
+    "cache_read": 1467,
+    "cache_write": 369,
+    "total": 2050
+   },
+   "text": ""
+  },
+  {
+   "seq": 12,
+   "t": 3.46,
+   "arm": "tapstate",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+   "ok": true,
+   "key": "var_call_2",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 13,
+   "t": 3.46,
+   "arm": "tapstate",
+   "type": "done",
+   "answer": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 2,
+   "tool_calls": 2,
+   "tokens": {
+    "input": 14,
+    "output": 453,
+    "cache_read": 1467,
+    "cache_write": 1836,
+    "total": 3770
+   },
+   "elapsed_s": 3.46,
+   "error": null
+  },
+  {
+   "seq": 14,
+   "t": 5.34,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 3,
+   "tokens": {
+    "input": 21,
+    "output": 831,
+    "cache_read": 3425,
+    "cache_write": 3016,
+    "total": 7293
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 266,
+    "cache_read": 1872,
+    "cache_write": 1144,
+    "total": 3289
+   },
+   "text": ""
+  },
+  {
+   "seq": 15,
+   "t": 5.35,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "crm",
+   "input": "{\"collection\":\"customers\",\"projection\":{\"_id\":1,\"segment\":1}}",
+   "rows": 944,
+   "ok": true,
+   "key": "var_call_6",
+   "result_chars": 43935,
+   "context_chars": 10000,
+   "duration_s": 0.006
+  },
+  {
+   "seq": 16,
+   "t": 5.35,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "query_db",
+   "system": "lending",
+   "input": "SELECT borrower_ref, outstanding FROM loans",
+   "rows": 445,
+   "ok": true,
+   "key": "var_call_7",
+   "result_chars": 25869,
+   "context_chars": 10000,
+   "duration_s": 0.002
+  },
+  {
+   "seq": 17,
+   "t": 8.06,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 4,
+   "tokens": {
+    "input": 28,
+    "output": 1307,
+    "cache_read": 6441,
+    "cache_write": 11716,
+    "total": 19492
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 476,
+    "cache_read": 3016,
+    "cache_write": 8700,
+    "total": 12199
+   },
+   "text": ""
+  },
+  {
+   "seq": 18,
+   "t": 8.91,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "execute_python",
+   "system": "python",
+   "input": "import pandas as pd\nfrom decimal import Decimal\n\ncrm = pd.DataFrame(var_call_6)\nloans = pd.DataFrame(var_call_7)\n\n# Normalize keys: CRM _id looks like CUST-XXXXXXXX; lending borrower_ref is lowercase hex suffix\ncrm['borrower_ref'] = crm['_id'].astype(str).str.replace('CUST-', '', regex=False).str.lower()\nloans['borrower_ref'] = loans['borrower_ref'].astype(str).str.lower()\nloans['outstanding_dec'] = loans['outstanding'].astype(str).apply(Decimal)\n\nmerged = loans.merge(crm[['borrower_ref', 'segment']], on='borrower_ref', how='left')\nprint('crm rows', len(crm), 'loans rows', len(loans), 'merged rows', len(merged))\nprint('unmatched loans:', merged['segment'].isna().sum())\nprint('segments:', crm['segment'].value_counts(dropna=False).to_dict())\n\nres = merged.groupby('segment', dropna=False)['outstanding_dec'].sum()\nfor seg in ['HNI', 'AFFLUENT', 'MASS']:\n    print(seg, res.get(seg, Decimal('0')))\n\n# formatted\nfor seg in ['HNI', 'AFFLUENT', 'MASS']:\n    val = res.get(seg, Decimal('0'))\n    print(seg, f\"{val:.2f}\")\n\n# counts of loans per segment and total check\nprint(merged.groupby('segment').size())\nprint('total', sum(res.values(), Decimal('0')))\nprint('expected total', loans['outstanding_dec'].sum())",
+   "ok": false,
+   "key": null,
+   "result_chars": 456,
+   "context_chars": 456,
+   "duration_s": 0.857,
+   "error": "\"SandboxError: crm rows 944 loans rows 445 merged rows 445\\nunmatched loans: 0\\nsegments: {'AFFLUENT': 403, 'MASS': 384, 'HNI': 157}\\nHNI 279643333.35\\nAFFLUENT 179140416.68\\nMASS 65770833.34\\nHNI 279643333.35\\nAFFLUENT 179140416.68\\nMASS 65770833.34\\nsegment\\nAFFLUENT    182\\nHNI          80\\nMASS "
+  },
+  {
+   "seq": 19,
+   "t": 12.33,
+   "arm": "direct",
+   "type": "turn",
+   "turn": 5,
+   "tokens": {
+    "input": 35,
+    "output": 1651,
+    "cache_read": 18157,
+    "cache_write": 12395,
+    "total": 32238
+   },
+   "turn_tokens": {
+    "input": 7,
+    "output": 344,
+    "cache_read": 11716,
+    "cache_write": 679,
+    "total": 12746
+   },
+   "text": ""
+  },
+  {
+   "seq": 20,
+   "t": 12.33,
+   "arm": "direct",
+   "type": "tool",
+   "tool": "return_answer",
+   "system": null,
+   "input": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+   "ok": true,
+   "key": "var_call_9",
+   "result_chars": 18,
+   "context_chars": 18,
+   "duration_s": 0.0
+  },
+  {
+   "seq": 21,
+   "t": 12.34,
+   "arm": "direct",
+   "type": "done",
+   "answer": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+   "submitted": true,
+   "stop": "answered",
+   "turns": 5,
+   "tool_calls": 9,
+   "tokens": {
+    "input": 35,
+    "output": 1651,
+    "cache_read": 18157,
+    "cache_write": 12395,
+    "total": 32238
+   },
+   "elapsed_s": 12.33,
+   "error": null
+  },
+  {
+   "seq": 22,
+   "t": 12.34,
+   "type": "verdict",
+   "arms": {
+    "direct": {
+     "answer": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 5,
+     "tool_calls": 9,
+     "tokens": {
+      "input": 35,
+      "output": 1651,
+      "cache_read": 18157,
+      "cache_write": 12395,
+      "total": 32238
+     },
+     "elapsed_s": 12.33,
+     "error": null,
+     "correct": true
+    },
+    "tapstate": {
+     "answer": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+     "submitted": true,
+     "stop": "answered",
+     "turns": 2,
+     "tool_calls": 2,
+     "tokens": {
+      "input": 14,
+      "output": 453,
+      "cache_read": 1467,
+      "cache_write": 1836,
+      "total": 3770
+     },
+     "elapsed_s": 3.46,
+     "error": null,
+     "correct": true
+    }
+   },
+   "verdict": {
+    "winner": "tapstate",
+    "why": "Both correct; Tapstate used 8.55x fewer tokens.",
+    "token_ratio": 8.55,
+    "latency_ratio": 3.56,
+    "expected": "HNI: 279643333.35; AFFLUENT: 179140416.68; MASS: 65770833.34",
+    "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+    "comparable": true,
+    "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+   }
+  }
+ ],
+ "result": {
+  "arms": {
+   "direct": {
+    "answer": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 5,
+    "tool_calls": 9,
+    "tokens": {
+     "input": 35,
+     "output": 1651,
+     "cache_read": 18157,
+     "cache_write": 12395,
+     "total": 32238
+    },
+    "elapsed_s": 12.33,
+    "error": null,
+    "correct": true
+   },
+   "tapstate": {
+    "answer": "Total loan outstanding by customer segment:\n- HNI: \u20b9279,643,333.35\n- AFFLUENT: \u20b9179,140,416.68\n- MASS: \u20b965,770,833.34",
+    "submitted": true,
+    "stop": "answered",
+    "turns": 2,
+    "tool_calls": 2,
+    "tokens": {
+     "input": 14,
+     "output": 453,
+     "cache_read": 1467,
+     "cache_write": 1836,
+     "total": 3770
+    },
+    "elapsed_s": 3.46,
+    "error": null,
+    "correct": true
+   }
+  },
+  "verdict": {
+   "winner": "tapstate",
+   "why": "Both correct; Tapstate used 8.55x fewer tokens.",
+   "token_ratio": 8.55,
+   "latency_ratio": 3.56,
+   "expected": "HNI: 279643333.35; AFFLUENT: 179140416.68; MASS: 65770833.34",
+   "context": "No recorded runs of this question with this model yet, so there is no median to compare with.",
+   "comparable": true,
+   "rule": "A correct answer beats a wrong one; if both are correct, fewer tokens wins at 1.2x or more, otherwise a tie."
+  }
+ }
+}
