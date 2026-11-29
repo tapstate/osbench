@@ -85,6 +85,7 @@ class BedrockBackend(Backend):
             msg = resp["output"]["message"]
             messages.append(msg)
             text = "".join(b.get("text", "") for b in msg["content"])
+            res.note_text(text)
             await emit({"type": "turn", "turn": res.turns, "tokens": res.tokens.as_dict(),
                         "turn_tokens": turn_tokens.as_dict(), "text": text})
             uses = [b["toolUse"] for b in msg["content"] if "toolUse" in b]

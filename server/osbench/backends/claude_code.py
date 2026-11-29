@@ -74,6 +74,7 @@ class ClaudeCodeBackend(Backend):
                             u = (msg.get("message") or {}).get("usage") or {}
                             text = "".join(b.get("text", "") for b in msg["message"].get("content", [])
                                            if b.get("type") == "text")
+                            res.note_text(text)
                             await emit({"type": "turn", "turn": res.turns, "text": text,
                                         "turn_tokens": _tokens(u).as_dict()})
                         elif msg.get("type") == "result":
@@ -85,6 +86,8 @@ class ClaudeCodeBackend(Backend):
             done.set()
             await tail
             if final:
+                if not final.get("is_error") and isinstance(final.get("result"), str):
+                    res.note_text(final["result"])
                 res.tokens = _tokens(final.get("usage") or {})
                 res.turns = final.get("num_turns") or res.turns
                 if final.get("is_error") and res.answer is None and res.stop != "timeout":

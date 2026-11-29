@@ -245,3 +245,62 @@ def test_run_finishes_when_an_arm_never_returns(data_dir):
     assert seen[-1]["type"] == "verdict"
     assert {e["arm"] for e in seen if e["type"] == "done"} == {"direct", "tapstate"}
     assert run.result["arms"]["tapstate"]["stop"] == "timeout"
+
+
+def _run(data_dir, backend):
+    async def go():
+        mgr = RunManager(load_domain("toy", data_dir), backend, sandbox_mode="local")
+        run = mgr.start("toy-1", "model-a")
+        return run, [ev async for ev in run.stream()]
+    return asyncio.run(asyncio.wait_for(go(), 10))
+
+
+def test_fake_unsubmitted_final_text_counts(data_dir):
+    state = [("query_db", {"db_name": "state", "query": "SELECT SUM(frozen_cards) n FROM customer WHERE segment='HNI'"}),
+             ("say", {"text": "HNI customers hold 1 frozen card."})]
+    run, seen = _run(data_dir, FakeBackend({"cards": DIRECT_SCRIPT, "state": state}))
+    tap, direct = run.result["arms"]["tapstate"], run.result["arms"]["direct"]
+    assert tap["answer"] == "HNI customers hold 1 frozen card." and tap["submitted"] is False
+    assert tap["stop"] == "no_answer" and tap["correct"]
+    assert direct["submitted"] is True
+    done = {e["arm"]: e for e in seen if e["type"] == "done"}
+    assert done["tapstate"]["submitted"] is False and done["direct"]["submitted"] is True
+    assert "The Tapstate agent's answer was taken from its final message; it did not submit it." \
+        in run.result["verdict"]["why"]
+    assert run.result["verdict"]["winner"] in ("tapstate", "direct", "tie")
+
+
+def test_no_text_and_no_submission_is_no_answer(data_dir):
+    state = [("query_db", {"db_name": "state", "query": "SELECT 1"})]
+    run, _ = _run(data_dir, FakeBackend({"cards": DIRECT_SCRIPT, "state": state}))
+    tap = run.result["arms"]["tapstate"]
+    assert tap["answer"] is None and tap["submitted"] is False and not tap["correct"]
+    assert run.result["verdict"]["winner"] == "direct" and "final message" not in run.result["verdict"]["why"]
+
+
+def test_bedrock_unsubmitted_final_text_counts(data_dir):
+    class TextOnly(StubBedrock):
+        def converse(self, **kw):
+            self.calls.append(kw)
+            if len(self.calls) == 1:
+                return {"output": {"message": {"role": "assistant", "content": [
+                    {"text": "Checking."}, {"toolUse": {"toolUseId": "t1", "name": "query_db", "input": {
+                        "db_name": "state", "query": "SELECT SUM(frozen_cards) n FROM customer WHERE segment='HNI'"}}}]}},
+                    "usage": {"inputTokens": 10, "outputTokens": 1}}
+            return {"output": {"message": {"role": "assistant", "content": [{"text": "HNI customers hold 1 frozen card."}]}},
+                    "usage": {"inputTokens": 10, "outputTokens": 1}}
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(BedrockBackend(client=TextOnly()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit,
+                                                            Limits())).settle()
+    assert res.answer == "HNI customers hold 1 frozen card." and res.submitted is False and res.stop == "no_answer"
+
+
+def test_submitted_answer_wins_over_final_text(data_dir):
+    async def emit(ev):
+        pass
+    res = asyncio.run(BedrockBackend(client=StubBedrock()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit,
+                                                               Limits())).settle()
+    assert res.answer == "1" and res.submitted is True
