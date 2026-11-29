@@ -99,7 +99,7 @@ function SystemView({ sys }: { sys: CatalogSystem }) {
   );
 }
 
-function Json({ v, ind = 0 }: { v: unknown; ind?: number }): JSX.Element {
+export function Json({ v, ind = 0 }: { v: unknown; ind?: number }): JSX.Element {
   const pad = "  ".repeat(ind + 1), end = "  ".repeat(ind);
   if (v === null || v === undefined) return <span className="c">null</span>;
   if (Array.isArray(v)) {

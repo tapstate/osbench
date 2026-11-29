@@ -20,6 +20,7 @@ import {
   Verdict,
 } from "../api";
 import Tour, { TourStep } from "../Tour";
+import { ExArm, HowTapstate, SameCustomer, stats, WhyGap } from "./Explain";
 
 /* ---------- following a run ---------- */
 
@@ -45,6 +46,11 @@ type RunState = {
   verdict: (Verdict & { arms?: Record<ArmKey, ArmResult> }) | null;
   error: string | null;
 };
+
+const exArm = (k: ArmKey, a: ArmState): ExArm => ({
+  key: k, name: ARM_INFO[k].name, color: ARM_INFO[k].color, tint: ARM_INFO[k].tint, steps: a.steps,
+  tokens: a.result?.tokens.total ?? a.tokens, turns: a.result?.turns ?? a.turns,
+});
 
 const emptyArm = (): ArmState => ({ steps: [], tokens: 0, turns: 0, queries: 0, rows: 0, result: null });
 
@@ -264,8 +270,11 @@ function ToolDetail({ ev }: { ev: RunEvent }) {
 }
 
 /** Everything the agent did: each turn with its tokens, each query with its SQL and a sample of what came back. */
-function DetailPanel({ arm, state, run, now, tourCounters }: { arm: ArmKey; state: ArmState; run: RunState | null; now: number; tourCounters?: string }) {
+function DetailPanel({ arm, state, run, now, tourCounters, mark }: { arm: ArmKey; state: ArmState; run: RunState | null; now: number; tourCounters?: string; mark?: boolean }) {
   const info = ARM_INFO[arm];
+  // Once the run has its verdict, the costliest turn is marked with what made it costly.
+  const hot = mark && run?.verdict && state.result ? stats(exArm(arm, state)).hot : null;
+  let inHot = false;
   const secs = state.result ? state.result.elapsed_s : run?.started ? Math.max(0, (now - run.startedAt) / 1000) : 0;
   return (
     <div className="detail" style={{ ["--c" as string]: info.color }}>
@@ -281,16 +290,18 @@ function DetailPanel({ arm, state, run, now, tourCounters }: { arm: ArmKey; stat
       </div>
       <div className="dsteps">
         {!state.steps.length && <div className="chatempty">Each turn, query and result appears here.</div>}
-        {state.steps.map((s, i) =>
-          s.kind === "turn" ? (
-            <div className="turn" key={i}>
+        {state.steps.map((s, i) => {
+          if (s.kind === "turn") inHot = !!hot && s.turn === hot.turn;
+          return s.kind === "turn" ? (
+            <div className={"turn" + (inHot ? " hot" : "")} key={i} id={inHot ? `hot-${arm}` : undefined}>
+              {inHot && <div className="hottag">Costliest step · {hot!.cause}</div>}
               <div className="turnhead"><span>Turn {s.turn}</span><span>{fmt(s.tokens)} tokens</span></div>
               {s.text && <div className="say">{s.text.length > 600 ? s.text.slice(0, 600) + "…" : s.text}</div>}
             </div>
           ) : (
-            <ToolDetail ev={s.ev} key={i} />
-          ),
-        )}
+            <div className={inHot ? "hotx" : undefined} key={i}><ToolDetail ev={s.ev} /></div>
+          );
+        })}
       </div>
     </div>
   );
@@ -301,7 +312,7 @@ function ratioText(a: number, b: number) {
   return `${(a / b).toFixed(1)}x`;
 }
 
-function VerdictCard({ run }: { run: RunState }) {
+function VerdictCard({ run, onLink }: { run: RunState; onLink: (to: "why" | "same" | "how") => void }) {
   const v = run.verdict!;
   const checked = v.checked !== false;
   const keys = run.pair;
@@ -369,6 +380,11 @@ function VerdictCard({ run }: { run: RunState }) {
         <div className="ctx">{v.rule}</div>
       )}
       {v.context && <div className="ctx">Model: {run.modelLabel}. {v.context}</div>}
+      <div className="vlinks">
+        <button type="button" className="linkbtn" onClick={() => onLink("why")}>Why the gap?</button>
+        <button type="button" className="linkbtn" onClick={() => onLink("same")}>See the same customer both ways</button>
+        <button type="button" className="linkbtn" onClick={() => onLink("how")}>How Tapstate does this</button>
+      </div>
     </section>
   );
 }
@@ -451,6 +467,19 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const [replays, setReplays] = useState<ReplaySummary[]>([]);
   const [sel, setSel] = useState<string>("");
   const [own, setOwn] = useState("");
+  const [sameOpen, setSameOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  const scrollTo = (id: string) => setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  const link = (to: "why" | "same" | "how") => {
+    if (to === "same") setSameOpen(true);
+    if (to === "how") setHowOpen(true);
+    scrollTo(to === "why" ? "why-gap" : to === "same" ? "same-customer" : "how-tapstate");
+  };
+  const showHot = (k: string) => {
+    const i = run?.pair.indexOf(k as ArmKey) ?? -1;
+    if (i >= 0) setTab(i);
+    scrollTo(`hot-${k}`);
+  };
   const [mode, setMode] = useState<"live" | "replay">("live");
   const [showSet, setShowSet] = useState(false);
   const setRef = useRef<HTMLDivElement>(null);
@@ -559,6 +588,10 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
     }
   };
 
+  // The agent that used the most tokens has its costliest turn marked.
+  const heavy = run?.verdict
+    ? run.pair.reduce<ArmKey | null>((h, k) => (!h || (run.arms[k]?.result?.tokens.total ?? 0) > (run.arms[h]?.result?.tokens.total ?? 0) ? k : h), null)
+    : null;
   const canSend = !!q && !running && (effMode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token));
 
   return (
@@ -746,12 +779,25 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           )}
         </div>
         {run?.error && <div className="notice">The run stopped: {run.error}</div>}
-        {run?.verdict && <VerdictCard run={run} />}
+        {run?.verdict && <VerdictCard run={run} onLink={link} />}
+        {run?.verdict && <WhyGap arms={run.pair.filter((k) => run.arms[k]).map((k) => exArm(k, run.arms[k]!))} onShow={showHot} />}
+        {run?.verdict && (
+          <>
+            <details className="explain" id="same-customer" open={sameOpen} onToggle={(e) => setSameOpen((e.target as HTMLDetailsElement).open)}>
+              <summary>The same customer, both ways</summary>
+              {sameOpen && <SameCustomer />}
+            </details>
+            <details className="explain" id="how-tapstate" open={howOpen} onToggle={(e) => setHowOpen((e.target as HTMLDetailsElement).open)}>
+              <summary>How Tapstate does this</summary>
+              <HowTapstate />
+            </details>
+          </>
+        )}
 
         <section className={"pair" + (three ? " three" : "")}>
           {shown.map((k, i) => (
             <div className={"col" + tabbed(i)} key={k}>
-              <DetailPanel arm={k} state={run?.arms[k] ?? emptyArm()} run={run} now={now} tourCounters={i === 0 ? "t-tokens" : undefined} />
+              <DetailPanel arm={k} state={run?.arms[k] ?? emptyArm()} run={run} now={now} mark={k === heavy} tourCounters={i === 0 ? "t-tokens" : undefined} />
             </div>
           ))}
         </section>
