@@ -160,3 +160,14 @@ def test_freshness_and_pages(data_dir, tmp_path, monkeypatch):
             assert (await c.get("/api/nope")).status_code == 404
             assert (await c.get("/../../etc/passwd")).status_code in (200, 404)
     asyncio.run(go())
+
+
+def test_verdict_cites_same_model_recording(data_dir):
+    from osbench.verdict import verdict
+    q = load_domain("toy", data_dir).questions["toy-1"]
+    arm = lambda tok: {"answer": "1", "tokens": {"total": tok}, "elapsed_s": 5}
+    ref = {"model": "nova", "recorded_at": "2026-11-29T14:00:00+00:00", "tokens": {"direct": 30000, "tapstate": 10000}}
+    v = verdict(q, {"direct": arm(3000), "tapstate": arm(1000)}, "nova", True, ref)
+    assert "recorded run of this question with this model (2026-11-29)" in v["context"] and "3.0x" in v["context"]
+    v = verdict(q, {"direct": arm(3000), "tapstate": arm(1000)}, "other", True, ref)
+    assert "No recorded runs" in v["context"]
