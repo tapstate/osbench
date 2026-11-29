@@ -93,6 +93,27 @@ export type Verdict = {
   rule: string;
 };
 
+export type CatalogTable = {
+  name: string;
+  rows: number;
+  columns: { name: string; type: string }[];
+  sample: Record<string, unknown>[];
+  featured_rows: number | null;
+  featured_total: number | null;
+  error?: string;
+};
+
+export type CatalogSystem = { id: string; label: string; engine: string; about: string; keys: string[]; tables: CatalogTable[]; error?: string };
+
+export type Catalog = {
+  domain: string;
+  built_at: string;
+  featured: { name?: string; customer_id?: string } | null;
+  systems: CatalogSystem[];
+  keys: { system: string; where: string; how: string; example: string; note?: string; state?: boolean }[];
+  state?: { label: string; engine?: string; collection?: string; about?: string; rows?: number; document?: unknown; error?: string };
+};
+
 export type RunEvent = { seq: number; t: number; type: string; arm?: ArmKey; [k: string]: unknown };
 
 export class Refusal extends Error {
@@ -112,6 +133,7 @@ export const api = {
   models: () => get<{ backend: string; comparable: boolean; default: string; models: Model[] }>("/api/models"),
   status: (model?: string) => get<Status>("/api/status" + (model ? `?model=${encodeURIComponent(model)}` : "")),
   replays: () => get<{ replays: ReplaySummary[] }>("/api/replays"),
+  data: () => get<Catalog>("/api/data"),
   async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string }) {
     const r = await fetch("/api/runs", {
       method: "POST",

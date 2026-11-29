@@ -5,6 +5,7 @@
   GET  /api/questions            prepared questions (no expected answers)
   GET  /api/models               the model picker's entries for the active backend
   GET  /api/arms                 the agents a run can compare, and the default pair
+  GET  /api/data                 the data page: each source system's tables, columns, row counts and sample rows
   GET  /api/replays              the recorded runs available for instant replay
   POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "arms": [a, b], "turnstile_token"}
                                  -> {"id", "mode"}
@@ -28,6 +29,7 @@ Settings (environment):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import time
@@ -43,6 +45,7 @@ from .backends.base import Backend
 from .config import DATA_DIR, load_domain, load_models
 from .guards import Guards, Price, Refused
 from .live import Oracle
+from .catalog import Catalog
 from .replays import ReplayLibrary
 from .runs import RunManager
 
@@ -100,6 +103,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         prices = {os.environ.get("OSB_DEV_MODEL", "opus"): Price(0, 0)}
     guards = guards or Guards.from_env(prices, data_dir)
     replays = ReplayLibrary(data_dir / dom.name / "replays")
+    data_cat = Catalog(dom, data_dir)
     oracle = oracle or Oracle.from_env()
     app = FastAPI(title="OSBench Run API")
     state: dict = {"manager": None}
@@ -153,6 +157,11 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
     def arms():
         return {"default": list(dom.pair), "freshness": list(dom.freshness_arms), "arms": [a.public() for a in dom.arms.values()],
                 "live_answers": oracle is not None}
+
+    @app.get("/api/data")
+    async def data_catalog():
+        """The source systems' tables, columns, row counts and sample rows, for the data page."""
+        return await asyncio.to_thread(data_cat.get)
 
     @app.get("/api/replays")
     def replay_list():

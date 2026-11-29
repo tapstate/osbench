@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api, fmt, Status } from "./api";
 import Home from "./pages/Home";
 import Demo from "./pages/Demo";
+import Data from "./pages/Data";
 import Methods from "./pages/Methods";
 
 /** Polls /api/status so the header and the demo share one view of the budget and freshness. */
@@ -58,6 +59,7 @@ export default function App() {
         <nav className="nav" aria-label="Main">
           <NavLink to="/" end>Home</NavLink>
           <NavLink to="/demo">Demo</NavLink>
+          <NavLink to="/data">The data</NavLink>
           <NavLink to="/methods">Methods</NavLink>
           {loc.pathname === "/demo" && (
             <button type="button" onClick={() => setTourKey((k) => k + 1)}>Guided tour</button>
@@ -68,6 +70,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/demo" element={<Demo status={status} refreshStatus={refresh} tourKey={tourKey} />} />
+        <Route path="/data" element={<Data />} />
         <Route path="/methods" element={<Methods />} />
         <Route path="*" element={<Home />} />
       </Routes>

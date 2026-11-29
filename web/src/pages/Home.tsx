@@ -118,6 +118,11 @@ export default function Home() {
           Same model, same prompt, same tools. The only difference is the data each agent can reach. Both read the same snapshot
           of the bank, so their answers can be compared directly.
         </p>
+        <Link className="datacard" to="/data">
+          <b>See the data</b>
+          <span>The tables, key formats and sample rows of all six systems, and the Tapstate document.</span>
+          <span className="go">Browse the bank's data →</span>
+        </Link>
       </section>
 
       <section className="sec">
