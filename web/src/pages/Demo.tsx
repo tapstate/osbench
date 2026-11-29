@@ -5,6 +5,7 @@ import {
   ArmResult,
   DEFAULT_PAIR,
   fmt,
+  FRESHNESS_AGENTS,
   follow,
   GROUP_LABELS,
   Model,
@@ -125,11 +126,13 @@ const ARM_INFO: Record<ArmKey, { caption: string; desc: string; color: string; t
 };
 
 const PAIRS: { pair: Pair; label: string; note: string }[] = [
+  { pair: FRESHNESS_AGENTS, label: "All three side by side", note: "Direct is current but costly, the warehouse cheap but a day old, Tapstate current and cheap." },
   { pair: ["direct", "tapstate"], label: "Direct sources vs Tapstate", note: "Both current. Shows what consolidation saves in tokens." },
   { pair: ["warehouse", "tapstate"], label: "Nightly warehouse vs Tapstate", note: "Both consolidated. Shows what being current is worth." },
   { pair: ["direct", "warehouse"], label: "Direct sources vs nightly warehouse", note: "Current but costly, against cheap but a day old." },
 ];
 const pairKey = (p: Pair) => p.join(",");
+const TAB_NAME: Record<ArmKey, string> = { direct: "Direct", warehouse: "Warehouse", tapstate: "Tapstate" };
 
 const STOP_TEXT: Record<string, string> = {
   answered: "submitted its answer",
@@ -300,23 +303,32 @@ function ratioText(a: number, b: number) {
 
 function VerdictCard({ run }: { run: RunState }) {
   const v = run.verdict!;
-  const [ka, kb] = run.pair;
-  const d = v.arms?.[ka] ?? run.arms[ka]!.result!;
-  const t = v.arms?.[kb] ?? run.arms[kb]!.result!;
+  const keys = run.pair;
+  const ka = keys[0], kb = keys[keys.length - 1];
+  const res = keys.map((k) => v.arms?.[k] ?? run.arms[k]!.result!);
+  const two = keys.length === 2;
+  const tieText = v.tied && v.tied.length < keys.length ? `Tie: ${v.tied.map((k) => ARM_INFO[k].name).join(" and ")}` : "Tie";
   const title =
-    v.winner === "tie" ? "Tie" : v.winner ? `${ARM_INFO[v.winner].name} ${v.winner === "direct" ? "win" : "wins"}` : "No winner";
+    v.winner === "tie" ? tieText : v.winner ? `${ARM_INFO[v.winner].name} ${v.winner === "direct" ? "win" : "wins"}` : "No winner";
   const yes = (a: ArmResult) =>
     a.correct ? <span className="ok">Yes</span>
       : a.stale ? <span className="no stale" title="Right as of the nightly load, not now">Stale</span>
       : <span className="no">{a.answer ? "No" : "No answer"}</span>;
-  const win = (k: ArmKey) => (v.winner === k ? "win" : "");
-  const rows: [string, React.ReactNode, React.ReactNode, string][] = [
-    ["Correct", yes(d), yes(t), ""],
-    ["Tokens", fmt(d.tokens.total), fmt(t.tokens.total), v.token_ratio ? `${v.token_ratio}x` : ""],
-    ["Time", `${d.elapsed_s.toFixed(1)} s`, `${t.elapsed_s.toFixed(1)} s`, v.latency_ratio ? `${v.latency_ratio}x` : ""],
-    ["Turns", d.turns, t.turns, ratioText(d.turns, t.turns)],
-    ["Tool calls", d.tool_calls, t.tool_calls, ratioText(d.tool_calls, t.tool_calls)],
+  const win = (k: ArmKey) => (v.winner === k || v.tied?.includes(k) ? "win" : "");
+  const first = res[0], last = res[res.length - 1];
+  // With two agents, one ratio column; with three, a row of each agent's tokens over the last one's.
+  const rows: [string, React.ReactNode[], string][] = [
+    ["Correct", res.map(yes), ""],
+    ["Tokens", res.map((r) => fmt(r.tokens.total)), v.token_ratio ? `${v.token_ratio}x` : ""],
+    ["Time", res.map((r) => `${r.elapsed_s.toFixed(1)} s`), v.latency_ratio ? `${v.latency_ratio}x` : ""],
+    ["Turns", res.map((r) => r.turns), ratioText(first.turns, last.turns)],
+    ["Tool calls", res.map((r) => r.tool_calls), ratioText(first.tool_calls, last.tool_calls)],
   ];
+  if (!two)
+    rows.splice(2, 0, [`Tokens ÷ ${ARM_INFO[kb].short}`, keys.map((k) => {
+      const x = v.ratios?.[k]?.tokens;
+      return x == null ? "" : `${x}x`;
+    }), ""]);
   return (
     <section className="verdict" id="verdict">
       <h2>
@@ -328,15 +340,18 @@ function VerdictCard({ run }: { run: RunState }) {
       <div className="tablewrap">
         <table>
           <thead>
-            <tr><th></th><th>{ARM_INFO[ka].name}</th><th>{ARM_INFO[kb].name}</th><th className="num">Ratio ({ARM_INFO[ka].short} ÷ {ARM_INFO[kb].short})</th></tr>
+            <tr>
+              <th></th>
+              {keys.map((k) => <th key={k}>{ARM_INFO[k].name}</th>)}
+              {two && <th className="num">Ratio ({ARM_INFO[ka].short} ÷ {ARM_INFO[kb].short})</th>}
+            </tr>
           </thead>
           <tbody>
-            {rows.map(([k, a, b, r]) => (
-              <tr key={k}>
-                <td>{k}</td>
-                <td className={k === "Tokens" ? win(ka) : ""}>{a}</td>
-                <td className={k === "Tokens" ? win(kb) : ""}>{b}</td>
-                <td className="num">{r}</td>
+            {rows.map(([label, cells, r]) => (
+              <tr key={label}>
+                <td>{label}</td>
+                {cells.map((c, i) => <td key={keys[i]} className={label === "Tokens" ? win(keys[i]) : ""}>{c}</td>)}
+                {two && <td className="num">{r}</td>}
               </tr>
             ))}
           </tbody>
@@ -406,7 +421,7 @@ const TOUR: TourStep[] = [
   { target: "t-tokens", title: "Why tokens climb", text: "Every row an agent reads lands in its context and is re-read on every later turn. The panel lists each turn, query and result, so you can see where the tokens go." },
   { target: "t-side", title: "Settings", text: "The gear opens the run settings: the model both agents use, which agents to compare, and whether to run live or play a recorded run." },
   { target: "t-fresh", title: "Live data", text: "The sources change all day. This shows how far Tapstate is behind them, so you can see its answers are current." },
-  { target: "t-send", title: "Then the verdict", text: "Send it. When both finish, a correct answer beats a wrong one; if both are right, the one using 1.2x fewer tokens or better wins, otherwise it's a tie." },
+  { target: "t-send", title: "Then the verdict", text: "Send it. When the agents finish, a correct answer beats a wrong one; among the right ones, the one using 1.2x fewer tokens or better wins, otherwise it's a tie. Questions about today's changes run three agents, adding a nightly warehouse." },
 ];
 
 const GROUP_ORDER = ["one_system", "one_customer", "many_customers", "freshness"];
@@ -472,6 +487,9 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const q = questions.find((x) => x.id === sel) ?? null;
   const qReplays = useMemo(() => replays.filter((r) => r.question_id === sel && samePair(r.arms, pair)), [replays, sel, pair]);
   const shown: Pair = run?.pair ?? pair;
+  const three = shown.length === 3;
+  const [tab, setTab] = useState(0);       // on narrow screens, three agents become tabs
+  const tabbed = (i: number) => (three && i !== tab ? " tabhide" : "");
   const replayFor = qReplays.find((r) => r.model === model) ?? qReplays[0];
   const modelLabel = models.find((m) => m.id === model)?.label ?? model;
   const modelNote = models.find((m) => m.id === model)?.note;
@@ -501,7 +519,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         comparable: true,
         backend: status?.backend ?? "",
         pair,
-        arms: { [pair[0]]: emptyArm(), [pair[1]]: emptyArm() },
+        arms: Object.fromEntries(pair.map((k) => [k, emptyArm()])),
         verdict: null,
         error: null,
       };
@@ -605,7 +623,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                 setNotice(null);
                 // Questions about today's changes are about freshness: show the warehouse next to Tapstate.
                 const nq = questions.find((x) => x.id === e.target.value);
-                if (nq?.freshness && !pairTouched) setPair(["warehouse", "tapstate"]);
+                if (nq?.freshness && !pairTouched) setPair(FRESHNESS_AGENTS);
                 else if (nq && !nq.freshness && !pairTouched) setPair(DEFAULT_PAIR);
               }}>
               {GROUP_ORDER.map((g) => {
@@ -636,9 +654,23 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
           )}
         </section>
 
-        <section className="pair">
-          <ChatWindow arm={shown[0]} state={run?.arms[shown[0]] ?? emptyArm()} run={run} tourId="t-direct" />
-          <ChatWindow arm={shown[1]} state={run?.arms[shown[1]] ?? emptyArm()} run={run} />
+        {three && (
+          <div className="agenttabs" role="tablist" aria-label="Agents">
+            {shown.map((k, i) => (
+              <button key={k} type="button" role="tab" aria-selected={i === tab} className={i === tab ? "on" : ""}
+                style={{ ["--c" as string]: ARM_INFO[k].color }} onClick={() => setTab(i)}>
+                <span className="capdot" />{TAB_NAME[k]}
+                {run?.arms[k]?.result && <span className="tabtok">{fmt(run.arms[k]!.result!.tokens.total)}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        <section className={"pair" + (three ? " three" : "")}>
+          {shown.map((k, i) => (
+            <div className={"col" + tabbed(i)} key={k}>
+              <ChatWindow arm={k} state={run?.arms[k] ?? emptyArm()} run={run} tourId={i === 0 ? "t-direct" : undefined} />
+            </div>
+          ))}
         </section>
 
         <div className="runnote">
@@ -662,9 +694,12 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         {run?.error && <div className="notice">The run stopped: {run.error}</div>}
         {run?.verdict && <VerdictCard run={run} />}
 
-        <section className="pair">
-          <DetailPanel arm={shown[0]} state={run?.arms[shown[0]] ?? emptyArm()} run={run} now={now} tourCounters="t-tokens" />
-          <DetailPanel arm={shown[1]} state={run?.arms[shown[1]] ?? emptyArm()} run={run} now={now} />
+        <section className={"pair" + (three ? " three" : "")}>
+          {shown.map((k, i) => (
+            <div className={"col" + tabbed(i)} key={k}>
+              <DetailPanel arm={k} state={run?.arms[k] ?? emptyArm()} run={run} now={now} tourCounters={i === 0 ? "t-tokens" : undefined} />
+            </div>
+          ))}
         </section>
       </div>
       <Tour steps={TOUR} restart={tourKey} />

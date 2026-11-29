@@ -151,7 +151,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
 
     @app.get("/api/arms")
     def arms():
-        return {"default": list(dom.pair), "arms": [a.public() for a in dom.arms.values()],
+        return {"default": list(dom.pair), "freshness": list(dom.freshness_arms), "arms": [a.public() for a in dom.arms.values()],
                 "live_answers": oracle is not None}
 
     @app.get("/api/replays")
@@ -166,8 +166,10 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         mgr.prune()
         default, entries = picker()
         model = req.model or default
+        if req.question_id not in dom.questions:
+            raise HTTPException(404, "unknown question")
         try:
-            pair = mgr.pair(req.arms)
+            pair = mgr.pair(req.arms, dom.questions[req.question_id])
         except ValueError as e:
             raise HTTPException(400, str(e))
         if req.mode == "replay":
@@ -186,7 +188,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         run_id = mgr.new_id()
         try:
             await guards.check_bot(req.turnstile_token, ip)
-            guards.admit(run_id, model, visitor, mgr.queue_len)
+            guards.admit(run_id, model, visitor, mgr.queue_len, agents=len(pair))
         except Refused as e:
             return JSONResponse({"code": e.code, "message": e.message,
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=e.status)

@@ -16,6 +16,32 @@ TIE_RATIO = 1.2
 LABELS = {"direct": "direct sources", "tapstate": "Tapstate", "warehouse": "nightly warehouse"}
 
 
+def multi(items, labels):
+    """The winner of three or more agents: among the correct ones, the one with the fewest tokens, if
+    every other correct agent used TIE_RATIO times as many or more; otherwise a tie between those
+    within TIE_RATIO of the fewest. Returns (winner, why, tied agents or None)."""
+    name = lambda k: labels.get(k, k)
+    good = [(k, r) for k, r in items if r["correct"]]
+    if not good:
+        return None, "No agent answered correctly.", None
+    wrong = [name(k) for k, r in items if not r["correct"]]
+    lead = ("All correct; " if not wrong else
+            f"{_join([name(k) for k, _ in good])} correct, {_join(wrong)} not; ")
+    if len(good) == 1:
+        return good[0][0], f"Only the {name(good[0][0])} agent answered correctly.", None
+    good.sort(key=lambda kr: kr[1]["tokens"]["total"])
+    best, bt = good[0][0], good[0][1]["tokens"]["total"]
+    close = [k for k, r in good if bt and r["tokens"]["total"] / bt < TIE_RATIO]
+    if len(close) > 1:
+        return "tie", lead + f"{_join([name(k) for k in close])} used tokens within {TIE_RATIO}x of each other.", close
+    nxt = good[1][1]["tokens"]["total"]
+    return best, lead + f"{name(best)} used {round(nxt / bt, 2) if bt else '∞'}x fewer tokens than the next correct agent.", None
+
+
+def _join(xs):
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
 def score(answer: str | None, spec: list) -> bool:
     return bool(answer) and checker.holds(spec, answer)
 
@@ -27,30 +53,36 @@ def verdict(question, arms: dict[str, dict], model: str, comparable: bool, refer
     reference: the replay library's recording of this question with this model, if any (its summary()).
     expected: a live.Expected, or None for the question's fixed answer."""
     labels = {**LABELS, **(labels or {})}
-    (ka, a), (kb, b) = list(arms.items())
+    items = list(arms.items())
+    (ka, a), (kb, b) = items[0], items[-1]          # ratios are the first agent's figure over the last one's
     la, lb = labels.get(ka, ka), labels.get(kb, kb)
     specs = (expected.specs if expected and expected.specs else None) or [question.answer]
     at_load = expected.at_load if expected else None
-    for r in (a, b):
+    for _, r in items:
         r["correct"] = any(score(r.get("answer"), s) for s in specs if s is not None)
         r["stale"] = bool(not r["correct"] and at_load and at_load not in specs and score(r.get("answer"), at_load))
     ta, tb = a["tokens"]["total"], b["tokens"]["total"]
     token_ratio = round(ta / tb, 2) if tb else None
     latency_ratio = round(a["elapsed_s"] / b["elapsed_s"], 2) if b["elapsed_s"] else None
-    if a["correct"] and not b["correct"]:
-        winner, why = ka, f"Only the {la} agent answered correctly."
-    elif b["correct"] and not a["correct"]:
-        winner, why = kb, f"Only the {lb} agent answered correctly."
-    elif not a["correct"] and not b["correct"]:
-        winner, why = None, "Neither agent answered correctly."
-    elif token_ratio is not None and token_ratio >= TIE_RATIO:
-        winner, why = kb, f"Both correct; {lb} used {token_ratio}x fewer tokens."
-    elif token_ratio is not None and token_ratio > 0 and 1 / token_ratio >= TIE_RATIO:
-        winner, why = ka, f"Both correct; {la} used {round(1 / token_ratio, 2)}x fewer tokens."
+    tied = None
+    if len(items) == 2:
+        if a["correct"] and not b["correct"]:
+            winner, why = ka, f"Only the {la} agent answered correctly."
+        elif b["correct"] and not a["correct"]:
+            winner, why = kb, f"Only the {lb} agent answered correctly."
+        elif not a["correct"] and not b["correct"]:
+            winner, why = None, "Neither agent answered correctly."
+        elif token_ratio is not None and token_ratio >= TIE_RATIO:
+            winner, why = kb, f"Both correct; {lb} used {token_ratio}x fewer tokens."
+        elif token_ratio is not None and token_ratio > 0 and 1 / token_ratio >= TIE_RATIO:
+            winner, why = ka, f"Both correct; {la} used {round(1 / token_ratio, 2)}x fewer tokens."
+        else:
+            winner, why = "tie", f"Both correct, with token use within {TIE_RATIO}x of each other."
     else:
-        winner, why = "tie", f"Both correct, with token use within {TIE_RATIO}x of each other."
+        winner, why, tied = multi(items, labels)
     why = why[0].upper() + why[1:]
-    for label, r in ((la, a), (lb, b)):
+    for k, r in items:
+        label = labels.get(k, k)
         if r["stale"]:
             why += f" The {label} agent's answer was right as of the nightly load, not now."
         if r.get("answer") and r.get("submitted") is False:
@@ -59,7 +91,7 @@ def verdict(question, arms: dict[str, dict], model: str, comparable: bool, refer
         why += " The data this answer depends on changed during the run, so each value it took was accepted."
     rec = question.recorded or {}
     context = None
-    pair = (ka, kb)
+    pair = tuple(arms)
     if pair == ("direct", "tapstate") and rec and rec.get("model") == model and rec.get("tapstate_median_tokens"):
         r = rec["direct_median_tokens"] / rec["tapstate_median_tokens"]
         context = f"In {rec['runs']} recorded runs of this question with this model, the median token ratio was {r:.1f}x."
@@ -71,8 +103,13 @@ def verdict(question, arms: dict[str, dict], model: str, comparable: bool, refer
     elif rec or reference:
         context = ("No recorded runs of this question with this model and these two agents yet, so there is no "
                    "median to compare with.")
+    pair = tuple(arms)
     out = {"winner": winner, "why": why, "token_ratio": token_ratio, "latency_ratio": latency_ratio,
-           "pair": list(pair), "expected": " or ".join(checker.describe(s) for s in specs if s is not None),
+           "pair": list(pair), "tied": tied,
+           # Each agent's tokens and time over the last agent's (Tapstate on the page), for three-agent runs.
+           "ratios": {k: {"tokens": round(r["tokens"]["total"] / tb, 2) if tb else None,
+                          "latency": round(r["elapsed_s"] / b["elapsed_s"], 2) if b["elapsed_s"] else None}
+                      for k, r in items}, "expected": " or ".join(checker.describe(s) for s in specs if s is not None),
            "context": context, "comparable": comparable,
            "rule": f"A correct answer beats a wrong one; if both are correct, fewer tokens wins at {TIE_RATIO}x "
                    f"or more, otherwise a tie."}

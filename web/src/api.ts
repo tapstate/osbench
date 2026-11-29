@@ -56,7 +56,9 @@ export type ReplaySummary = {
 };
 
 export type ArmKey = "direct" | "tapstate" | "warehouse";
-export type Pair = [ArmKey, ArmKey];
+/** The agents of one run, in page order: two, or three on the freshness questions. */
+export type Pair = ArmKey[];
+export const FRESHNESS_AGENTS: Pair = ["direct", "warehouse", "tapstate"];
 export const DEFAULT_PAIR: Pair = ["direct", "tapstate"];
 export const samePair = (a?: string[] | null, b?: string[] | null) =>
   (a ?? DEFAULT_PAIR).join(",") === (b ?? DEFAULT_PAIR).join(",");
@@ -79,6 +81,8 @@ export type ArmResult = {
 export type Verdict = {
   winner: ArmKey | "tie" | null;
   pair?: Pair;
+  tied?: ArmKey[] | null;
+  ratios?: Record<string, { tokens: number | null; latency: number | null }>;
   live?: { moved: boolean; values: number; at_load: string | null; error: string | null };
   why: string;
   token_ratio: number | null;
