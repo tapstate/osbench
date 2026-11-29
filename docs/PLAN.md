@@ -62,7 +62,7 @@ Visitors pick the model from a list of Bedrock models (see Model backend); both 
 
 Decided on 29 Nov: the generator moves to Phase 2. With only two agents that both read current data, live changes would not change who is right or the token gap; they only show Tapstate's lag. They pay off once the nightly-warehouse agent is added, because that is when stale answers appear. The design below stays as the Phase 2 plan.
 
-Two things to settle first: today Tapstate captures changes only from `banksrc`, the Postgres copy of the six systems, while the direct agent reads the original SQLite, DuckDB and Mongo files, so the generator and the direct agent must use the same captured data; and Tapstate's change feeds on box-1 must be healthy.
+Decided on 29 Nov, with the warehouse agent: every agent reads `banksrc`, the Postgres copy of the six systems that Tapstate captures changes from, and the generator writes only there. The direct agent reaches each system through its own read-only role that sees only that system's schema (`deploy/banksrc-roles.sql`), so the systems stay separate and keep their own key formats, but they are all Postgres now rather than Postgres, SQLite, DuckDB and MongoDB. The direct agent's recordings are made again on this setup. As built: `server/osbench/generator.py`, `server/scripts/generate.py`, `server/osbench/live.py`.
 
 A generator writes realistic business events into the six source systems, and Tapstate picks them up by change capture.
 

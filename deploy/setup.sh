@@ -46,9 +46,13 @@ docker image inspect python-data:3.12 >/dev/null 2>&1 || echo "WARNING: build th
 install -d -m 750 -o root -g osbench /etc/osbench
 [ -f /etc/osbench/osbench.env ] || install -m 640 -o root -g osbench /opt/osbench/deploy/osbench.env.example /etc/osbench/osbench.env
 install -m 644 /opt/osbench/deploy/osbench.service /etc/systemd/system/osbench.service
+# Installed, not started: it writes to banksrc, so it is enabled by hand once banksrc-roles.sql has
+# run and the baseline is saved (server/README.md, "The agents and the live data").
+install -m 644 /opt/osbench/deploy/osbench-generator.service /etc/systemd/system/osbench-generator.service
 install -m 644 /opt/osbench/deploy/Caddyfile /etc/caddy/Caddyfile
 mkdir -p /var/log/caddy && chown caddy:caddy /var/log/caddy
 systemctl daemon-reload
 systemctl enable --now osbench
 systemctl reload caddy || systemctl restart caddy
 echo "done: edit /etc/osbench/osbench.env (read-only DB users), then: systemctl restart osbench"
+echo "for live data: write /etc/osbench/generator.env, save the baseline, then: systemctl enable --now osbench-generator"

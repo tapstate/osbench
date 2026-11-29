@@ -1,0 +1,24 @@
+[Unit]
+Description=OSBench source change generator (business events into banksrc, nightly reset and warehouse load)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=osbench
+Group=osbench
+WorkingDirectory=/opt/osbench/server
+# OSB_GENERATOR_DSN (banksrc with write access) and OSB_VIEW_URI (write access to bank_warehouse)
+# live in their own file: the demo server never gets write credentials.
+EnvironmentFile=/etc/osbench/osbench.env
+EnvironmentFile=/etc/osbench/generator.env
+ExecStart=/opt/osbench/venv/bin/python scripts/generate.py
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/osbench/server/var
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
