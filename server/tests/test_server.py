@@ -346,3 +346,8 @@ def test_bedrock_retries_model_error(data_dir):
     assert res.stop == "answered" and res.answer == "1"
     res = asyncio.run(BedrockBackend(client=Broken()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit, Limits()))
     assert res.stop == "error" and "ModelErrorException" in res.error
+
+
+def test_python_runs_with_nothing_stored():
+    """The first tool call can be execute_python, before any result is stored."""
+    assert Sandbox(mode="local").run("print(6 * 7)", {}).strip() == "42"
