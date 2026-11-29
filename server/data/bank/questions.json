@@ -212,6 +212,8 @@
         [
          "(b)",
          "not frozen",
+         "non-frozen",
+         "non frozen",
          "unfrozen",
          "active card"
         ],

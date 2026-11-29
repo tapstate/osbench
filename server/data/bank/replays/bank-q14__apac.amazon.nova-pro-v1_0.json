@@ -759,12 +759,12 @@
      },
      "elapsed_s": 9.59,
      "error": null,
-     "correct": false
+     "correct": true
     }
    },
    "verdict": {
-    "winner": null,
-    "why": "Neither agent answered correctly.",
+    "winner": "tapstate",
+    "why": "Only the Tapstate agent answered correctly.",
     "token_ratio": 1.6,
     "latency_ratio": 1.71,
     "expected": "575000.00; 193750.00; (b): 1; (d): 1",
@@ -808,12 +808,12 @@
     },
     "elapsed_s": 9.59,
     "error": null,
-    "correct": false
+    "correct": true
    }
   },
   "verdict": {
-   "winner": null,
-   "why": "Neither agent answered correctly.",
+   "winner": "tapstate",
+   "why": "Only the Tapstate agent answered correctly.",
    "token_ratio": 1.6,
    "latency_ratio": 1.71,
    "expected": "575000.00; 193750.00; (b): 1; (d): 1",
