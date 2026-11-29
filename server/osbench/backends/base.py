@@ -13,6 +13,7 @@ Emit = Callable[[dict], Awaitable[None]]
 class Limits:
     max_turns: int = 20
     timeout_s: float = 120.0
+    max_tokens: int = 200_000     # per agent; with the turn limit, this bounds what one run can cost
 
 
 @dataclass
@@ -40,7 +41,7 @@ class Tokens:
 @dataclass
 class AgentResult:
     answer: str | None            # what return_answer received; None if it was never called
-    stop: str                     # answered | no_answer | max_turns | timeout | error
+    stop: str                     # answered | no_answer | max_turns | token_limit | timeout | error
     turns: int = 0
     tool_calls: int = 0
     tokens: Tokens = field(default_factory=Tokens)

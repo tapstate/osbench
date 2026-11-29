@@ -1,35 +1,55 @@
-"""The Run API.
+"""The Run API, and the web pages when they are built.
 
   GET  /api/health
+  GET  /api/status               live or not (and why), today's budget, this visitor's runs left, queue, freshness
   GET  /api/questions            prepared questions (no expected answers)
   GET  /api/models               the model picker's entries for the active backend
-  POST /api/runs                 {"question_id", "model"} -> {"id"}; starts both agents
+  GET  /api/replays              the recorded runs available for instant replay
+  POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "turnstile_token"} -> {"id", "mode"}
   GET  /api/runs/{id}            the run's state and, when finished, its result
   GET  /api/runs/{id}/events     server-sent events: every step of both agents, then the verdict
 
+A live run that the cost guards refuse answers 429 or 503 with {"code", "message", "replay"}; replay
+says whether a recording of the same question is available instead.
+
 Settings (environment):
-  OSB_BACKEND   bedrock (default) | claude-code (local development only) | fake (tests)
+  OSB_BACKEND   bedrock (default) | claude-code (local development only)
   OSB_DOMAIN    bank (default)
   OSB_DEV_MODEL model for the claude-code backend (default: opus)
   OSB_SANDBOX   docker (default) | local
+  OSB_WEB_DIR   the built pages (default: ../web/dist), served at / when present
+  OSB_TRUST_PROXY=1  take the visitor's address from X-Forwarded-For (set it behind Caddy only)
+  OSB_FRESHNESS_FILE  JSON written by the change generator, shown in the page header
+  and the cost guards' settings, see guards.py: OSB_DAILY_BUDGET_USD, OSB_RUNS_PER_VISITOR, OSB_MAX_QUEUE,
+  OSB_RESERVE_TOKENS, OSB_LIVE, OSB_TURNSTILE_SITE_KEY, OSB_TURNSTILE_SECRET, OSB_LEDGER
 """
 from __future__ import annotations
 
 import json
 import os
+import time
+from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
 from .backends.base import Backend
-from .config import load_domain, load_models
+from .config import DATA_DIR, load_domain, load_models
+from .guards import Guards, Price, Refused
+from .replays import ReplayLibrary
 from .runs import RunManager
+
+FRESH_S = 120       # freshness older than this is not shown as live
 
 
 class RunRequest(BaseModel):
     question_id: str
     model: str | None = None
+    mode: str = "live"
+    turnstile_token: str | None = None
 
 
 def make_backend(name: str) -> Backend:
@@ -42,12 +62,38 @@ def make_backend(name: str) -> Backend:
     raise ValueError(f"unknown backend {name!r}")
 
 
+def client_ip(request: Request) -> str:
+    if os.environ.get("OSB_TRUST_PROXY") == "1":
+        fwd = request.headers.get("x-forwarded-for")
+        if fwd:
+            return fwd.split(",")[-1].strip()     # the address our own proxy saw
+    return request.client.host if request.client else "unknown"
+
+
+def read_freshness() -> dict | None:
+    path = os.environ.get("OSB_FRESHNESS_FILE")
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+    data["live"] = time.time() - float(data.get("updated_at", 0)) < FRESH_S
+    return data
+
+
 def create_app(backend: Backend | None = None, domain: str | None = None, sandbox_mode: str | None = None,
-               data_dir=None) -> FastAPI:
+               data_dir=None, guards: Guards | None = None, web_dir: str | Path | None = None) -> FastAPI:
     backend = backend or make_backend(os.environ.get("OSB_BACKEND", "bedrock"))
-    kw = {"data_dir": data_dir} if data_dir else {}
-    dom = load_domain(domain or os.environ.get("OSB_DOMAIN", "bank"), **kw)
-    default_model, catalog = load_models(**kw)
+    data_dir = Path(data_dir) if data_dir else DATA_DIR
+    dom = load_domain(domain or os.environ.get("OSB_DOMAIN", "bank"), data_dir)
+    default_model, catalog = load_models(data_dir)
+    if backend.name == "bedrock":
+        prices = {m.id: Price(**m.price) for m in catalog.values() if m.price}
+    else:       # development backends run on a subscription, not on the Bedrock budget
+        prices = {os.environ.get("OSB_DEV_MODEL", "opus"): Price(0, 0)}
+    guards = guards or Guards.from_env(prices, data_dir)
+    replays = ReplayLibrary(data_dir / dom.name / "replays")
     app = FastAPI(title="OSBench Run API")
     state: dict = {"manager": None}
 
@@ -65,9 +111,24 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         return dev, [{"id": dev, "label": f"{dev} (Claude Code, dev only)", "provider": "Anthropic",
                       "tool_use": "good", "note": "Token counts are not comparable with Bedrock."}]
 
+    def label(model: str) -> str:
+        m = catalog.get(model)
+        return m.label if m else model
+
     @app.get("/api/health")
     def health():
         return {"ok": True, "backend": backend.name, "comparable": backend.comparable, "domain": dom.name}
+
+    @app.get("/api/status")
+    def status(request: Request, model: str | None = None):
+        mgr = manager()
+        mgr.prune()
+        default, _ = picker()
+        out = guards.status(guards.visitor(client_ip(request)), model or default)
+        out.update(backend=backend.name, comparable=backend.comparable, domain=dom.name,
+                   queue={"waiting": mgr.queue_len, "max": guards.max_queue},
+                   freshness=read_freshness(), replays=len(replays.items))
+        return out
 
     @app.get("/api/questions")
     def questions():
@@ -78,24 +139,50 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         default, entries = picker()
         return {"backend": backend.name, "comparable": backend.comparable, "default": default, "models": entries}
 
+    @app.get("/api/replays")
+    def replay_list():
+        return {"replays": replays.list()}
+
     @app.post("/api/runs")
-    async def start(req: RunRequest):
+    async def start(req: RunRequest, request: Request):
         if req.question_id not in dom.questions:
             raise HTTPException(404, "unknown question; live runs use prepared questions only")
+        mgr = manager()
+        mgr.prune()
         default, entries = picker()
         model = req.model or default
+        if req.mode == "replay":
+            rec = replays.find(req.question_id, model)
+            if not rec:
+                raise HTTPException(404, "no recording of this question yet")
+            return {"id": mgr.start_replay(rec).id, "mode": "replay"}
         if model not in {m["id"] for m in entries}:
             raise HTTPException(400, f"model {model!r} is not offered")
-        run = manager().start(req.question_id, model)
-        return {"id": run.id}
+        ip = client_ip(request)
+        visitor = guards.visitor(ip)
+        run_id = mgr.new_id()
+        try:
+            await guards.check_bot(req.turnstile_token, ip)
+            guards.admit(run_id, model, visitor, mgr.queue_len)
+        except Refused as e:
+            return JSONResponse({"code": e.code, "message": e.message,
+                                 "replay": replays.find(req.question_id, model) is not None}, status_code=e.status)
+
+        def done(run):
+            arms = (run.result or {}).get("arms", {})
+            guards.finish(run.id, visitor, guards.cost(model, arms))
+
+        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done)
+        return {"id": run.id, "mode": "live"}
 
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str):
         run = manager().runs.get(run_id)
         if not run:
             raise HTTPException(404, "unknown run")
-        return {"id": run.id, "question": run.question.public(), "model": run.model, "backend": run.backend,
-                "comparable": run.comparable, "done": run.done, "result": run.result}
+        return {"id": run.id, "mode": run.mode, "question": run.question.public(), "model": run.model,
+                "model_label": label(run.model), "backend": run.backend, "comparable": run.comparable,
+                "done": run.done, "result": run.result}
 
     @app.get("/api/runs/{run_id}/events")
     async def events(run_id: str, since: int = 0):
@@ -107,7 +194,21 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             async for ev in run.stream(since):
                 yield {"event": ev["type"], "id": str(ev["seq"]), "data": json.dumps(ev, default=str)}
 
-        return EventSourceResponse(gen())
+        return EventSourceResponse(gen(), ping=15)
+
+    web = Path(web_dir or os.environ.get("OSB_WEB_DIR", Path(__file__).resolve().parents[2] / "web" / "dist"))
+    if (web / "index.html").is_file():
+        if (web / "assets").is_dir():
+            app.mount("/assets", StaticFiles(directory=web / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def page(path: str):
+            if path.startswith("api/"):
+                raise HTTPException(404, "not found")
+            f = (web / path).resolve()
+            if path and f.is_file() and web.resolve() in f.parents:
+                return FileResponse(f)
+            return FileResponse(web / "index.html")      # the page's own routes: /, /demo, /methods
 
     return app
 

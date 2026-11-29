@@ -6,10 +6,13 @@ import asyncio
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Awaitable, Callable
 
 from . import prompts
 from .backends.base import AgentResult, Backend, Limits
 from .config import Domain, Question
+from .replays import Recording, play
 from .sandbox import Sandbox
 from .tools import Databases, ToolRuntime
 from .verdict import verdict
@@ -24,11 +27,21 @@ class Run:
     model: str
     backend: str
     comparable: bool
+    mode: str = "live"            # live | replay
     started: float = field(default_factory=time.time)
     events: list[dict] = field(default_factory=list)
     done: bool = False
     result: dict | None = None
     _cond: asyncio.Condition = field(default_factory=asyncio.Condition)
+
+    @property
+    def started_iso(self) -> str:
+        return datetime.fromtimestamp(self.started, timezone.utc).isoformat(timespec="seconds")
+
+    async def finish(self):
+        async with self._cond:
+            self.done = True
+            self._cond.notify_all()
 
     async def add(self, event: dict):
         async with self._cond:
@@ -63,15 +76,50 @@ class RunManager:
         self.slots = asyncio.Semaphore(max_concurrent)
         self.waiting = 0
 
-    def start(self, question_id: str, model: str) -> Run:
+    @property
+    def queue_len(self) -> int:
+        return self.waiting
+
+    def new_id(self) -> str:
+        return uuid.uuid4().hex[:12]
+
+    def start(self, question_id: str, model: str, run_id: str | None = None,
+              on_done: Callable[[Run], Awaitable[None] | None] | None = None) -> Run:
         q = self.domain.questions[question_id]
-        run = Run(id=uuid.uuid4().hex[:12], question=q, model=model, backend=self.backend.name,
+        run = Run(id=run_id or self.new_id(), question=q, model=model, backend=self.backend.name,
                   comparable=self.backend.comparable)
         self.runs[run.id] = run
-        run.task = asyncio.create_task(self._execute(run))
+        run.task = asyncio.create_task(self._execute(run, on_done))
         return run
 
-    async def _execute(self, run: Run):
+    def start_replay(self, rec: Recording, speed: float = 1.0) -> Run:
+        q = self.domain.questions[rec.question_id]
+        run = Run(id=self.new_id(), question=q, model=rec.model, backend=rec.backend, comparable=rec.comparable,
+                  mode="replay")
+        self.runs[run.id] = run
+
+        async def go():
+            try:
+                await play(run, rec, speed)
+            except Exception as e:
+                await run.add({"type": "error", "error": f"{type(e).__name__}: {e}"})
+            finally:
+                await run.finish()
+        run.task = asyncio.create_task(go())
+        return run
+
+    def prune(self, keep_s: float = 3600, max_runs: int = 500):
+        """Forgets finished runs older than keep_s, so memory stays bounded on a long-lived server."""
+        now = time.time()
+        old = [k for k, r in self.runs.items() if r.done and now - r.started > keep_s]
+        for k in old:
+            del self.runs[k]
+        if len(self.runs) > max_runs:
+            for k in sorted((k for k, r in self.runs.items() if r.done), key=lambda k: self.runs[k].started)[
+                    :len(self.runs) - max_runs]:
+                del self.runs[k]
+
+    async def _execute(self, run: Run, on_done=None):
         self.waiting += 1
         await run.add({"type": "queued", "position": self.waiting})
         async with self.slots:
@@ -86,9 +134,14 @@ class RunManager:
             except Exception as e:
                 await run.add({"type": "error", "error": f"{type(e).__name__}: {e}"})
             finally:
-                async with run._cond:
-                    run.done = True
-                    run._cond.notify_all()
+                if on_done:
+                    try:
+                        r = on_done(run)
+                        if asyncio.iscoroutine(r):
+                            await r
+                    except Exception:
+                        pass
+                await run.finish()
 
     async def _arm(self, run: Run, key: str) -> dict:
         arm = self.domain.arms[key]
