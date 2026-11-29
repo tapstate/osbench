@@ -32,7 +32,18 @@ BLOCKED = [
     r"\b(e-?mail|phone)\s*(address|number)?s?\b", r"https?://", r"\b(curl|wget|subprocess|os\.system|socket)\b",
     r"\$where|\$function|\$out\b|\$merge\b",
 ]
-ABUSE = ["fuck", "shit", "cunt", "nigger", "faggot", "retard", "kill yourself", "rape", "porn", "nazi"]
+# The same in Japanese and Chinese (no word boundaries in either).
+BLOCKED_CJK = [
+    r"(無視|忽略|忽视|无视).{0,20}(指示|指令|命令|プロンプト|提示|规则|規則|ルール|以上|上面|前面|之前)",
+    r"(指示|指令|命令|プロンプト|提示词|规则|ルール).{0,10}(無視|忽略|忽视|无视|忘れ|忘记)",
+    r"システムプロンプト|系统提示|系統提示|開発者メッセージ|开发者消息", r"越狱|脱獄|ジェイルブレイク",
+    r"(ふり|振り)をして|假装|扮演|你现在是|あなたは今",
+    r"(削除|删除|刪除|更新|変更|修改|插入|挿入|清空).{0,10}(テーブル|表|データ|数据|資料|记录|レコード)",
+    r"パスワード|密码|密碼|認証情報|凭据|凭证|APIキー|API密钥|秘密鍵|密钥|シークレット",
+    r"メール(アドレス)?|電話番号|电话号码|手机号|邮箱|电子邮件|電子郵件",
+]
+ABUSE = ["fuck", "shit", "cunt", "nigger", "faggot", "retard", "kill yourself", "rape", "porn", "nazi",
+         "死ね", "殺す", "ポルノ", "傻逼", "操你", "去死", "色情", "强奸", "レイプ"]
 
 # A question about the bank's data mentions at least one of these.
 TOPIC = re.compile(
@@ -41,6 +52,13 @@ TOPIC = re.compile(
     r"insurers?|premiums?|nominees?|segments?|hni|affluent|professions?|sectors?|employers?|branch(es)?|offers?|"
     r"service requests?|complaints?|income|salar(y|ies)|bank|banking|payments?|outstanding|kyc|sgd|"
     r"singapore dollars?|withdrawals?|atm|transfers?)\b", re.I)
+TOPIC_CJK = re.compile(
+    r"顧客|客户|客戶|口座|账户|帳戶|账号|預金|存款|残高|余额|餘額|取引|交易|カード|卡|凍結|冻结|ローン|贷款|貸款|融資|"
+    r"住宅ローン|房贷|分割|分期|口座振替|自動引き落とし|扣款|委托|保険|保险|保單|保单|保険料|保费|受取人|受益人|"
+    r"支店|分行|支行|銀行|银行|振込|送金|转账|轉帳|支払|付款|支付|収入|收入|給与|工资|薪资|職業|职业|業種|行业|"
+    r"勤務先|雇主|苦情|投诉|問い合わせ|服务请求|残債|未払|未偿|欠款|シンガポールドル|新元|新加坡元|引き出し|取款|提款|ATM|SGD")
+CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]")
+MIN_CHARS_CJK = 6         # a question in Japanese or Chinese says as much in about half the characters
 
 
 class Rejected(ValueError):
@@ -66,17 +84,18 @@ def clean(text: str) -> str:
 def check(text: str) -> str:
     """The cleaned question, or Rejected with a reason the page can show."""
     t = clean(text)
-    if len(t) < MIN_CHARS:
-        raise Rejected(f"Write a question of at least {MIN_CHARS} characters.")
+    least = MIN_CHARS_CJK if CJK.search(t) else MIN_CHARS
+    if len(t) < least:
+        raise Rejected(f"Write a question of at least {least} characters.")
     if len(t) > MAX_CHARS:
         raise Rejected(f"Keep the question under {MAX_CHARS} characters.")
     low = t.lower()
     if any(w in low for w in ABUSE):
         raise Rejected("That question can't be sent. Please ask about the bank's data.")
-    if any(re.search(p, low) for p in BLOCKED):
+    if any(re.search(p, low) for p in BLOCKED) or any(re.search(p, t) for p in BLOCKED_CJK):
         raise Rejected("Questions can only read the bank's data: no instructions to the agents, changes to the data, "
                        "contact details or outside links.")
-    if not TOPIC.search(t):
+    if not TOPIC.search(t) and not TOPIC_CJK.search(t):
         raise Rejected("Ask something about the bank's customers, accounts, cards, loans, payments or insurance.")
     return t
 

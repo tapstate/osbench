@@ -47,7 +47,7 @@ from .config import DATA_DIR, load_domain, load_models
 from .guards import Guards, Price, Refused
 from .live import Oracle
 from .catalog import Catalog
-from . import custom
+from . import custom, i18n
 from .replays import ReplayLibrary
 from .runs import RunManager
 
@@ -61,6 +61,7 @@ class RunRequest(BaseModel):
     arms: list[str] | None = None
     turnstile_token: str | None = None
     text: str | None = None          # with question_id "custom": the visitor's own question
+    lang: str | None = None          # the page language (en, ja, zh) for the text the server writes
 
 
 def make_backend(name: str) -> Backend:
@@ -173,17 +174,19 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
 
     @app.post("/api/runs")
     async def start(req: RunRequest, request: Request):
+        lang = i18n.lang_of(req.lang)
+        tr = lambda s: i18n.localize(s, lang)
         own = None
         if req.question_id == custom.ID:
             if not custom.enabled(sandbox_mode):
-                return JSONResponse({"code": "custom_off", "message": "Your own questions are switched off on this "
-                                     "server.", "replay": False}, status_code=503)
+                return JSONResponse({"code": "custom_off", "message": tr("Your own questions are switched off on this "
+                                     "server."), "replay": False}, status_code=503)
             if req.mode == "replay":
                 raise HTTPException(400, "your own questions run live only")
             try:
                 own = custom.question(custom.check(req.text or ""))
             except custom.Rejected as e:
-                return JSONResponse({"code": "rejected", "message": str(e), "replay": False}, status_code=400)
+                return JSONResponse({"code": "rejected", "message": tr(str(e)), "replay": False}, status_code=400)
         elif req.question_id not in dom.questions:
             raise HTTPException(404, "unknown question")
         q = own or dom.questions[req.question_id]
@@ -199,12 +202,12 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             rec = replays.find(req.question_id, model, pair)
             if not rec:
                 raise HTTPException(404, "no recording of this question yet")
-            return {"id": mgr.start_replay(rec).id, "mode": "replay"}
+            return {"id": mgr.start_replay(rec, lang=lang).id, "mode": "replay"}
         if model not in {m["id"] for m in entries}:
             raise HTTPException(400, f"model {model!r} is not offered")
         if not mgr.runnable(q):
-            return JSONResponse({"code": "no_live_checker", "message": "This question is checked against the live "
-                                 "sources, and the live checker is not running.",
+            return JSONResponse({"code": "no_live_checker", "message": tr("This question is checked against the live "
+                                 "sources, and the live checker is not running."),
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=503)
         ip = client_ip(request)
         visitor = guards.visitor(ip)
@@ -213,14 +216,14 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             await guards.check_bot(req.turnstile_token, ip)
             guards.admit(run_id, model, visitor, mgr.queue_len, agents=len(pair))
         except Refused as e:
-            return JSONResponse({"code": e.code, "message": e.message,
+            return JSONResponse({"code": e.code, "message": tr(e.message),
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=e.status)
 
         def done(run):
             arms = (run.result or {}).get("arms", {})
             guards.finish(run.id, visitor, guards.cost(model, arms))
 
-        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done, arms=pair, question=own)
+        run = mgr.start(req.question_id, model, run_id=run_id, on_done=done, arms=pair, question=own, lang=lang)
         return {"id": run.id, "mode": "live"}
 
     @app.get("/api/runs/{run_id}")
@@ -231,7 +234,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         return {"id": run.id, "mode": run.mode, "question": {**run.question.public(), "text": run.text or run.question.text},
                 "arms": list(run.arms), "model": run.model,
                 "model_label": label(run.model), "backend": run.backend, "comparable": run.comparable,
-                "done": run.done, "result": run.result}
+                "done": run.done, "result": run.result and {**run.result, "verdict": i18n.verdict(run.result.get("verdict"), run.lang)}}
 
     @app.get("/api/runs/{run_id}/events")
     async def events(run_id: str, since: int = 0):
@@ -241,6 +244,8 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
 
         async def gen():
             async for ev in run.stream(since):
+                if ev["type"] == "verdict" and run.lang != "en":
+                    ev = {**ev, "verdict": i18n.verdict(ev.get("verdict"), run.lang)}
                 yield {"event": ev["type"], "id": str(ev["seq"]), "data": json.dumps(ev, default=str)}
 
         return EventSourceResponse(gen(), ping=15)

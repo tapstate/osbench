@@ -212,3 +212,30 @@ def test_custom_question_runs_unchecked(data_dir, monkeypatch):
             assert all(a["correct"] is None for a in got["result"]["arms"].values())
             assert v["agreement"]["status"] in ("agree", "differ", "unknown")
     asyncio.run(go())
+
+
+def test_verdict_and_refusals_in_the_visitors_language(data_dir, monkeypatch):
+    from osbench import custom
+    app = create_app(backend=fake(), domain="toy", sandbox_mode="local", data_dir=data_dir, guards=guards())
+
+    async def go():
+        async with client(app) as c:
+            off = await c.post("/api/runs", json={"question_id": "custom", "text": "How many accounts?", "lang": "ja"})
+            assert off.json()["message"] == "このサーバーでは、自分で質問を書く機能は停止しています。"
+            monkeypatch.setattr(custom, "enabled", lambda *_: True)
+            bad = await c.post("/api/runs", json={"question_id": "custom", "text": "Write me a poem about the sea",
+                                                  "lang": "zh"})
+            assert bad.json()["message"].startswith("请询问银行")
+            run = (await c.post("/api/runs", json={"question_id": "toy-1", "lang": "zh"})).json()
+            evs = []
+            async with c.stream("GET", f"/api/runs/{run['id']}/events") as r:
+                async for line in r.aiter_lines():
+                    if line.startswith("data:"):
+                        evs.append(json.loads(line[5:]))
+            got = (await c.get(f"/api/runs/{run['id']}")).json()
+            assert "答对" in got["result"]["verdict"]["why"] and "答对" in got["result"]["verdict"]["rule"]
+            assert any(e.get("type") == "verdict" and "答对" in e["verdict"]["why"] for e in evs)
+            en = (await c.post("/api/runs", json={"question_id": "toy-1"})).json()
+            await drain(c, en["id"])
+            assert (await c.get(f"/api/runs/{en['id']}")).json()["result"]["verdict"]["why"].startswith("Both correct")
+    asyncio.run(go())
