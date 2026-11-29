@@ -56,6 +56,7 @@ class Model:
     public: bool
     tool_use: str
     note: str = ""
+    price: dict | None = None     # {"input": usd per million tokens, "output": ...}
 
 
 @dataclass
@@ -79,5 +80,5 @@ def load_domain(name: str, data_dir: Path = DATA_DIR) -> Domain:
 def load_models(data_dir: Path = DATA_DIR) -> tuple[str, dict[str, Model]]:
     raw = yaml.safe_load((data_dir / "models.yaml").read_text())
     models = {m["id"]: Model(id=m["id"], label=m["label"], provider=m["provider"], public=m["public"],
-                             tool_use=m["tool_use"], note=m.get("note", "")) for m in raw["models"]}
+                             tool_use=m["tool_use"], note=m.get("note", ""), price=m.get("price")) for m in raw["models"]}
     return raw["default"], models

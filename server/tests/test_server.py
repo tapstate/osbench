@@ -304,3 +304,19 @@ def test_submitted_answer_wins_over_final_text(data_dir):
     res = asyncio.run(BedrockBackend(client=StubBedrock()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit,
                                                                Limits())).settle()
     assert res.answer == "1" and res.submitted is True
+
+
+def test_bedrock_token_limit(data_dir):
+    class Big(StubBedrock):
+        def converse(self, **kw):
+            self.calls.append(kw)
+            return {"output": {"message": {"role": "assistant", "content": [{"toolUse": {
+                "toolUseId": f"t{len(self.calls)}", "name": "list_db", "input": {"db_name": "state"}}}]}},
+                "usage": {"inputTokens": 60_000, "outputTokens": 10}}
+
+    async def emit(ev):
+        pass
+
+    res = asyncio.run(BedrockBackend(client=Big()).run("m", "s", "q", runtime(data_dir, "tapstate"), emit,
+                                                       Limits(max_tokens=100_000)))
+    assert res.stop == "token_limit" and res.turns == 2

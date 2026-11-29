@@ -66,6 +66,9 @@ class BedrockBackend(Backend):
             if res.turns >= limits.max_turns:
                 res.stop = "max_turns"
                 return res
+            if res.tokens.total >= limits.max_tokens:
+                res.stop = "token_limit"
+                return res
             left = deadline - time.monotonic()
             if left <= 0:
                 res.stop = "timeout"

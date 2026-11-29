@@ -8,22 +8,28 @@
 #   Every entry must be confirmed with scripts/check_models.py (lists the account's models and runs
 #   a one-tool probe) before it is turned on; ids differ by region, and many need a cross-region inference
 #   profile prefix ("apac.", "global.", "us.", "eu.").
+# price: US dollars per million input and output tokens, for the daily budget. A model without a price
+#   cannot run live. These are AWS list prices for on-demand use; check them against the Bedrock
+#   pricing page for the region before going live.
 # Region: the ids below are the ones that work in ap-southeast-1 (checked 2026-11-29). Models with no
 #   on-demand id or inference profile in that region are kept, public: false, with a note saying so.
 default: apac.amazon.nova-pro-v1:0
 models:
   - id: apac.amazon.nova-pro-v1:0
+    price: {input: 0.8, output: 3.2}
     label: Amazon Nova Pro
     provider: Amazon
     public: true
     tool_use: good
   - id: apac.amazon.nova-lite-v1:0
+    price: {input: 0.06, output: 0.24}
     label: Amazon Nova Lite
     provider: Amazon
     public: true
     tool_use: weak
     note: Cheapest usable option; expect more unsubmitted answers on many-customer questions.
   - id: apac.amazon.nova-micro-v1:0
+    price: {input: 0.035, output: 0.14}
     label: Amazon Nova Micro
     provider: Amazon
     public: false
