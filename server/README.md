@@ -22,6 +22,8 @@ For work on the pages, run `npm run dev` in `web/` as well: it serves them on :5
 | --- | --- |
 | `OSB_BACKEND` | `bedrock` (default; AWS credentials from the usual chain, an IAM role on the VM), `claude-code` (local development only) |
 | `OSB_DEV_MODEL` | model for the `claude-code` backend, default `opus` |
+| `OSB_ADMIN_TOKEN` | with Bedrock: a secret that unlocks the private "Claude Code headless" model for a browser that opened the site with `?admin=<secret>`; unset, there is none |
+| `OSB_CC_MODEL` | the model the private Claude Code option runs, default `opus` |
 | `OSB_SANDBOX` | `docker` (default: no network, 1 CPU, 512 MB, 30 s per call) or `local` (tests only) |
 | `OSB_SANDBOX_IMAGE` | Python image for the sandbox, default `python-data:3.12` (built by agent-state-bench's `stack/python-data.Dockerfile`) |
 | `OSB_BANKSRC_URL`, `OSB_BANKSRC_PASSWORD` | banksrc, the six source systems as Postgres schemas; the direct agent connects to each as its own read-only role (`deploy/banksrc-roles.sql`) |

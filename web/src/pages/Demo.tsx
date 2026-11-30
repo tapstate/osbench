@@ -563,7 +563,9 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const replayFor = qReplays.find((r) => r.model === model) ?? qReplays[0];
   const modelLabel = models.find((m) => m.id === model)?.label ?? model;
   const modelNote = models.find((m) => m.id === model)?.note;
-  const liveOk = !!status?.live;
+  // The owner's private model (Claude Code headless) runs on their own subscription: no budget or visitor limit.
+  const isPrivate = !!models.find((m) => m.id === model)?.private;
+  const liveOk = isPrivate || !!status?.live;
   const hasReplays = replays.length > 0;
 
   const begin = async (as: "live" | "replay") => {
@@ -590,7 +592,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         started: false,
         startedAt: Date.now(),
         comparable: true,
-        backend: status?.backend ?? "",
+        backend: isPrivate ? "claude-code" : status?.backend ?? "",
         pair,
         arms: Object.fromEntries(pair.map((k) => [k, emptyArm()])),
         verdict: null,
@@ -614,7 +616,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const heavy = run?.verdict
     ? run.pair.reduce<ArmKey | null>((h, k) => (!h || (run.arms[k]?.result?.tokens.total ?? 0) > (run.arms[h]?.result?.tokens.total ?? 0) ? k : h), null)
     : null;
-  const canSend = !!q && !running && (effMode === "replay" ? !!replayFor : liveOk && (!bot.needed || !!bot.token));
+  const canSend = !!q && !running && (effMode === "replay" ? !!replayFor : liveOk && (isPrivate || !bot.needed || !!bot.token));
 
   return (
     <main className="demo nosidebar">
@@ -635,7 +637,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                     <label className="slabel" htmlFor="model">{t("Model (both agents)")}</label>
                     <select id="model" className="modelpick" value={model} onChange={(e) => setModel(e.target.value)} disabled={running}>
                       {["good", "weak"].map((k) => {
-                        const ms = models.filter((m) => m.tool_use === k);
+                        const ms = models.filter((m) => m.tool_use === k && !m.private);
                         if (!ms.length) return null;
                         return (
                           <optgroup key={k} label={k === "good" ? t("Good at tool use") : t("Weaker at tool use (may not finish)")}>
@@ -643,6 +645,11 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                           </optgroup>
                         );
                       })}
+                      {models.some((m) => m.private) && (
+                        <optgroup label={t("Private (self-testing)")}>
+                          {models.filter((m) => m.private).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                        </optgroup>
+                      )}
                     </select>
                     {modelNote && <div className="snote">{t(modelNote)}</div>}
                   </div>
@@ -783,7 +790,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
 
         <div className="runnote">
           <div className="snote">
-            {t("Same model ({m}), same prompt and tools. Only the data differs.", { m: `${run?.modelLabel ?? modelLabel} ${backendText(t, run?.backend ?? status?.backend)}`.trim() })}
+            {t("Same model ({m}), same prompt and tools. Only the data differs.", { m: `${run?.modelLabel ?? modelLabel} ${backendText(t, run?.backend ?? (isPrivate ? "claude-code" : status?.backend))}`.trim() })}
           </div>
           {!status?.freshness?.live && (
             <div className="snote">

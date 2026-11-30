@@ -364,5 +364,6 @@
  "It ran {q} on {where} and pulled {c} into its context, then ran Python {p} times to combine what it read.": "{where}に{q}を実行して{c}をコンテキストに取り込み、読んだ内容をまとめるためにPythonを{p}回実行しました。",
  "{n} row": "{n}行",
  "{n} step so far": "これまで{n}ステップ",
- "{n} steps so far": "これまで{n}ステップ"
+ "{n} steps so far": "これまで{n}ステップ",
+ "Private (self-testing)": "非公開（セルフテスト用）"
 }

@@ -364,5 +364,6 @@
  "It ran {q} on {where} and pulled {c} into its context, then ran Python {p} times to combine what it read.": "它在{where}上运行了 {q}，把 {c}读入上下文，然后运行了 {p} 次 Python 来合并读到的内容。",
  "{n} row": "{n} 行",
  "{n} step so far": "目前共 {n} 步",
- "{n} steps so far": "目前共 {n} 步"
+ "{n} steps so far": "目前共 {n} 步",
+ "Private (self-testing)": "私有（自测用）"
 }

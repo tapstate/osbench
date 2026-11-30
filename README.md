@@ -253,8 +253,14 @@ queries.
 | Backend | Use | Token counts |
 | --- | --- | --- |
 | **Bedrock** (`OSB_BACKEND=bedrock`, default) | The public site and recordings. It uses the Converse API with credentials from the usual AWS chain (an IAM role on the VM), and no key is stored. | Real. These are the numbers the site publishes. |
-| **Claude Code headless** (`OSB_BACKEND=claude-code`) | Local development only, signed in with a developer's own Claude subscription. The four tools are served to it by [`mcp_server.py`](server/osbench/mcp_server.py). | Not comparable: Claude Code adds its own instructions and tool definitions. Runs are labelled and never recorded. |
+| **Claude Code headless** (`OSB_BACKEND=claude-code`, or the private model below) | Local development and the owner's self-testing, signed in with their own Claude subscription. The four tools are served to it by [`mcp_server.py`](server/osbench/mcp_server.py). | Measured like Bedrock: one turn per model call, tokens from each call's reported usage, the same limits. Not comparable, though: our system prompt replaces Claude Code's, but it still adds about 1,500 tokens of its own context to every call. Runs are labelled and never recorded. |
 | **Fake** | Tests. It replays a fixed script of tool calls against the real tools. | Scripted |
+
+**Private model for self-testing.** With the Bedrock backend, setting `OSB_ADMIN_TOKEN` to a secret adds
+"Claude Code headless" (`claude-code:opus`; `OSB_CC_MODEL` picks another) to the model picker, but only
+for a browser that has opened the site once with `?admin=<secret>` (kept in that browser; `?admin=`
+forgets it). Its runs use the server's own `claude` sign-in, skip the visitor limits and the budget, and
+are never offered to visitors.
 
 `python server/scripts/check_models.py` lists the account's Bedrock models and probes each one with
 a single tool call. Run it before turning a model on in the picker.

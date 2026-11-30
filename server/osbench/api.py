@@ -20,6 +20,11 @@ Settings (environment):
   OSB_BACKEND   bedrock (default) | claude-code (local development only)
   OSB_DOMAIN    bank (default)
   OSB_DEV_MODEL model for the claude-code backend (default: opus)
+  OSB_ADMIN_TOKEN  with the Bedrock backend: a secret that unlocks the private "Claude Code headless" model
+                (claude -p on the server's own Claude sign-in) for the owner's self-testing. A request
+                carrying it in the X-OSB-Admin header sees that model in the picker and can run it; its
+                runs skip the visitor limits and the budget, which it does not use. Unset: no private model.
+  OSB_CC_MODEL  the model Claude Code runs as the private model (default: opus)
   OSB_SANDBOX   docker (default) | local
   OSB_WEB_DIR   the built pages (default: ../web/dist), served at / when present
   OSB_TRUST_PROXY=1  take the visitor's address from X-Forwarded-For (set it behind Caddy only)
@@ -31,6 +36,7 @@ Settings (environment):
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import os
 import time
@@ -62,6 +68,9 @@ class RunRequest(BaseModel):
     turnstile_token: str | None = None
     text: str | None = None          # with question_id "custom": the visitor's own question
     lang: str | None = None          # the page language (en, ja, zh) for the text the server writes
+
+
+PRIVATE = "claude-code"       # the private model's id prefix, routed to the Claude Code backend (runs.py)
 
 
 def make_backend(name: str) -> Backend:
@@ -96,7 +105,7 @@ def read_freshness() -> dict | None:
 
 def create_app(backend: Backend | None = None, domain: str | None = None, sandbox_mode: str | None = None,
                data_dir=None, guards: Guards | None = None, web_dir: str | Path | None = None,
-               oracle: Oracle | None = None) -> FastAPI:
+               oracle: Oracle | None = None, private_backend: Backend | None = None) -> FastAPI:
     backend = backend or make_backend(os.environ.get("OSB_BACKEND", "bedrock"))
     data_dir = Path(data_dir) if data_dir else DATA_DIR
     dom = load_domain(domain or os.environ.get("OSB_DOMAIN", "bank"), data_dir)
@@ -112,24 +121,46 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
     app = FastAPI(title="OSBench Run API")
     state: dict = {"manager": None}
 
+    # The private model: Claude Code headless next to the Bedrock models, for the owner only.
+    admin_token = os.environ.get("OSB_ADMIN_TOKEN", "")
+    private_id = f"{PRIVATE}:{os.environ.get('OSB_CC_MODEL', 'opus')}"
+    private = {}
+    if backend.name == "bedrock" and admin_token:
+        private[PRIVATE] = private_backend or make_backend("claude-code")
+    private_entry = {"id": private_id, "label": f"Claude Code headless ({private_id.split(':', 1)[1]})",
+                     "provider": "Anthropic", "tool_use": "good", "private": True,
+                     "note": "Private, for self-testing: runs claude -p on the server's own Claude sign-in. Claude Code "
+                             "adds about 1,500 tokens of its own context to each call, so tokens are not comparable "
+                             "with the Bedrock models."}
+
+    def is_admin(request: Request | None) -> bool:
+        if not private or request is None:
+            return False
+        return hmac.compare_digest(request.headers.get("x-osb-admin", "").encode(), admin_token.encode())
+
     def manager() -> RunManager:
         if state["manager"] is None:      # created inside the running event loop
             def reference(qid, model, pair=None):
                 rec = replays.find(qid, model, pair)
                 return rec.summary() if rec and rec.model == model else None
-            state["manager"] = RunManager(dom, backend, sandbox_mode=sandbox_mode, reference=reference, oracle=oracle)
+            state["manager"] = RunManager(dom, backend, sandbox_mode=sandbox_mode, reference=reference, oracle=oracle,
+                                          private=private)
         return state["manager"]
 
-    def picker() -> tuple[str, list[dict]]:
+    def picker(request: Request | None = None) -> tuple[str, list[dict]]:
         if backend.name == "bedrock":
             models = [{"id": m.id, "label": m.label, "provider": m.provider, "tool_use": m.tool_use, "note": m.note}
                       for m in catalog.values() if m.public and m.tool_use != "none"]
+            if is_admin(request):
+                models.append(private_entry)
             return default_model, models
         dev = os.environ.get("OSB_DEV_MODEL", "opus")
         return dev, [{"id": dev, "label": f"{dev} (Claude Code, dev only)", "provider": "Anthropic",
                       "tool_use": "good", "note": "Token counts are not comparable with Bedrock."}]
 
     def label(model: str) -> str:
+        if model == private_id:
+            return private_entry["label"]
         m = catalog.get(model)
         return m.label if m else model
 
@@ -147,6 +178,10 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
                    queue={"waiting": mgr.queue_len, "max": guards.max_queue},
                    freshness=read_freshness(), replays=len(replays.items),
                    custom={"enabled": custom.enabled(sandbox_mode), "max_chars": custom.MAX_CHARS, "min_chars": custom.MIN_CHARS})
+        if model == private_id and is_admin(request):
+            # The private model is limited only by the owner's own subscription, and is not comparable.
+            out.update(live=True, reason=None, comparable=False, backend=PRIVATE)
+        out["admin"] = is_admin(request)
         return out
 
     @app.get("/api/questions")
@@ -154,8 +189,8 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         return {"domain": dom.name, "questions": [q.public() for q in dom.questions.values()]}
 
     @app.get("/api/models")
-    def models():
-        default, entries = picker()
+    def models(request: Request):
+        default, entries = picker(request)
         return {"backend": backend.name, "comparable": backend.comparable, "default": default, "models": entries}
 
     @app.get("/api/arms")
@@ -192,7 +227,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         q = own or dom.questions[req.question_id]
         mgr = manager()
         mgr.prune()
-        default, entries = picker()
+        default, entries = picker(request)
         model = req.model or default
         try:
             pair = mgr.pair(req.arms, q)
@@ -209,9 +244,12 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             return JSONResponse({"code": "no_live_checker", "message": tr("This question is checked against the live "
                                  "sources, and the live checker is not running."),
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=503)
+        run_id = mgr.new_id()
+        if model == private_id:      # the owner's own subscription: no budget, no visitor limits, no bot check
+            run = mgr.start(req.question_id, model, run_id=run_id, arms=pair, question=own, lang=lang)
+            return {"id": run.id, "mode": "live"}
         ip = client_ip(request)
         visitor = guards.visitor(ip)
-        run_id = mgr.new_id()
         try:
             await guards.check_bot(req.turnstile_token, ip)
             guards.admit(run_id, model, visitor, mgr.queue_len, agents=len(pair))
