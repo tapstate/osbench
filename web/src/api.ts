@@ -13,6 +13,7 @@ export type Question = {
   group: "one_system" | "one_customer" | "many_customers" | string;
   systems: string[];
   text: string;
+  title?: string; // plain-English wording for the list; `text` is what the agents are asked
   why: string;
   recorded: Recorded;
   live?: boolean;        // the expected answer is computed from the live sources when a run starts

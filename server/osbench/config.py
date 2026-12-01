@@ -49,11 +49,12 @@ class Question:
     # {"answer": spec with "$name" placeholders, "sql": {name: query returning one value}}
     live: dict | None = None
     freshness: bool = False       # a question about today's changes, where a nightly copy falls behind
+    title: str = ""               # the plain-English wording the page lists; `text` is what the agents are asked
 
     def public(self) -> dict:
         """What the page may see: everything but the expected answer."""
         return {"id": self.id, "group": self.group, "systems": self.systems, "text": self.text,
-                "why": self.why, "recorded": self.recorded, "live": self.live is not None,
+                "title": self.title or self.text, "why": self.why, "recorded": self.recorded, "live": self.live is not None,
                 "freshness": self.freshness}
 
 
@@ -91,7 +92,8 @@ def load_domain(name: str, data_dir: Path = DATA_DIR) -> Domain:
     answers = live.get("answers", {})
     questions = {q["id"]: Question(id=q["id"], group=q["group"], systems=q["systems"], text=q["text"],
                                    answer=q["answer"], why=q["why"], recorded=q.get("recorded", {}),
-                                   live=q.get("live") or answers.get(q["id"]), freshness=q.get("freshness", False))
+                                   live=q.get("live") or answers.get(q["id"]), freshness=q.get("freshness", False),
+                                   title=q.get("title", ""))
                  for q in qs}
     pair = tuple(raw.get("pair", ("direct", "tapstate")))
     return Domain(name=name, arms=arms, questions=questions, pair=pair, freshness_arms=tuple(raw.get("freshness_arms", ())))

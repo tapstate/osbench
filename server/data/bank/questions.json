@@ -10,6 +10,7 @@
     "cards"
    ],
    "text": "How many credit cards are currently frozen?",
+   "title": "How many credit cards are frozen right now?",
    "answer": [
     "count",
     102
@@ -31,6 +32,7 @@
     "lending"
    ],
    "text": "What is the total outstanding amount across all home loans? Give the amount in Singapore dollars to two decimals.",
+   "title": "How much is still owed on all home loans combined?",
    "answer": [
     "money",
     46248229.17,
@@ -54,6 +56,7 @@
     "cards"
    ],
    "text": "Customer Tan Jia Hui (the only customer with that name) has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
+   "title": "Which of Tan Jia Hui's cards are frozen, and which bank account is each one linked to?",
    "answer": [
     "all",
     [
@@ -108,6 +111,7 @@
     "core_banking"
    ],
    "text": "What is the total available balance across all savings accounts held by customers in the HNI segment? Give the amount in Singapore dollars to two decimals.",
+   "title": "How much money do high-net-worth customers have in their savings accounts?",
    "answer": [
     "money",
     31591080.0,
@@ -131,6 +135,7 @@
     "payments"
    ],
    "text": "For customer Valerie Yap Mei Xuan (the only customer with that name), list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates.",
+   "title": "Which automatic payments come out of Valerie Yap Mei Xuan's savings accounts, and what do they add up to each month?",
    "answer": [
     "all",
     [
@@ -168,6 +173,7 @@
     "core_banking"
    ],
    "text": "How many customers in the HNI segment hold a home loan and have at least one paused mandate?",
+   "title": "How many high-net-worth customers have a home loan and at least one paused automatic payment?",
    "answer": [
     "count",
     18
@@ -192,6 +198,7 @@
     "crm"
    ],
    "text": "For customer Kelvin Tay Wei Ming (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in Singapore dollars to two decimals.",
+   "title": "Give a quick summary of Kelvin Tay Wei Ming: total balance, cards that still work, total owed on loans, and open service requests.",
    "answer": [
     "all",
     [
@@ -255,6 +262,7 @@
     "payments"
    ],
    "text": "How many savings accounts have both a frozen card linked to them and an active PAYNOW_AUTOPAY mandate debiting them?",
+   "title": "How many savings accounts have a frozen card attached and an active PayNow automatic payment coming out of them?",
    "answer": [
     "count",
     80
@@ -278,6 +286,7 @@
     "cards"
    ],
    "text": "How many customers in the Information Technology sector made at least one ATM debit transaction between 2026-06-15 and 2026-06-30 (inclusive) and also hold a frozen debit card?",
+   "title": "How many customers who work in IT took cash from an ATM in the second half of June 2026 and also have a frozen debit card?",
    "answer": [
     "count",
     6
@@ -303,6 +312,7 @@
     "insurance"
    ],
    "text": "For customer Foo Jia Hui (the only customer with that name), how many of each of the following do they hold: accounts, cards, deposits, loans, insurance policies, and mandates? Answer in the form 'accounts: N, cards: N, deposits: N, loans: N, insurance policies: N, mandates: N'.",
+   "title": "How many accounts, cards, deposits, loans, insurance policies and automatic payments does Foo Jia Hui have?",
    "answer": [
     "labeled",
     [
@@ -368,6 +378,7 @@
     "lending"
    ],
    "text": "For each customer segment (HNI, AFFLUENT, MASS), what is the total outstanding amount across all loans held by customers in that segment? Give amounts in Singapore dollars to two decimals.",
+   "title": "How much do high-net-worth, affluent and everyday customers each owe on their loans?",
    "answer": [
     "labeled",
     [
@@ -417,6 +428,7 @@
     "cards"
    ],
    "text": "How many customers hold all four of: a fixed or recurring deposit, a loan, an insurance policy, and a credit card?",
+   "title": "How many customers have all four: a fixed or recurring deposit, a loan, an insurance policy and a credit card?",
    "answer": [
     "count",
     59
