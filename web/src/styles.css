@@ -296,3 +296,8 @@ details.explain[open] summary{margin-bottom:8px}
 .howwhen div{background:var(--code);border-radius:10px;padding:10px 12px}
 @media (prefers-reduced-motion:reduce){.howsvg .hpulse{display:none}}
 @media (max-width:760px){.gapgrid,.gapgrid.three,.samegrid,.howsteps,.howwhen{grid-template-columns:1fr}.gapfacts{grid-template-columns:repeat(2,minmax(0,1fr))}.gbar{grid-template-columns:110px 1fr 80px}.frag{grid-template-columns:1fr}}
+/* Home: one diagram per approach, side by side; stacked on narrow screens. */
+.cmpgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.cmp{margin:0;background:var(--panel);border:1px solid var(--line);border-top:3px solid;border-radius:10px;padding:14px 16px 10px}
+.cmp svg{display:block;width:100%;height:auto;max-width:440px;margin:0 auto}
+@media (max-width:700px){.cmpgrid{grid-template-columns:1fr}}
