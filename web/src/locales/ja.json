@@ -37,7 +37,7 @@
  "Try it": "試してみる",
  "How we measure →": "測定方法 →",
  "What's being compared": "何を比較しているか",
- "Same model, same prompt, same tools. The only difference is the data each agent can reach. Both read the same snapshot of the bank, so their answers can be compared directly.": "同じモデル、同じプロンプト、同じツール。違いは各エージェントがアクセスできるデータだけです。どちらも銀行の同じスナップショットを読むので、回答を直接比較できます。",
+ "Same model, same prompt, same tools. Each side has its own six source systems, loaded with the same snapshot of the bank, so their answers can be compared directly. The only difference is how each agent reaches that data: straight from the six systems, or through Tapstate's consolidated copy.": "同じモデル、同じプロンプト、同じツール。それぞれが自分の6つのソースシステムを持ち、銀行の同じスナップショットが入っているので、回答を直接比較できます。違いは各エージェントがそのデータにどう届くかだけです。6つのシステムを直接読むか、Tapstateの統合コピーを通して読むかです。",
  "See the data": "データを見る",
  "The tables, key formats and sample rows of all six systems, and the Tapstate document.": "6つのシステムすべてのテーブル、キーの形式、サンプル行、そしてTapstateのドキュメント。",
  "Browse the bank's data →": "銀行のデータを見る →",

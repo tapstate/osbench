@@ -37,7 +37,7 @@
  "Try it": "立即体验",
  "How we measure →": "我们如何测量 →",
  "What's being compared": "比较的是什么",
- "Same model, same prompt, same tools. The only difference is the data each agent can reach. Both read the same snapshot of the bank, so their answers can be compared directly.": "同样的模型、同样的提示词、同样的工具，唯一的区别是每个智能体能访问的数据。两者读取的是银行的同一份快照，因此答案可以直接比较。",
+ "Same model, same prompt, same tools. Each side has its own six source systems, loaded with the same snapshot of the bank, so their answers can be compared directly. The only difference is how each agent reaches that data: straight from the six systems, or through Tapstate's consolidated copy.": "同样的模型、同样的提示词、同样的工具。两边各有自己的六个源系统，装的是银行的同一份快照，因此答案可以直接比较。唯一的区别是每个智能体如何拿到这些数据：直接读取六个系统，还是通过 Tapstate 的整合副本。",
  "See the data": "查看数据",
  "The tables, key formats and sample rows of all six systems, and the Tapstate document.": "全部六个系统的表、键格式和样例行，以及 Tapstate 文档。",
  "Browse the bank's data →": "浏览银行数据 →",

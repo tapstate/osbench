@@ -148,7 +148,7 @@ export default function Home() {
         <h2>{t("What's being compared")}</h2>
         <Diagrams />
         <p className="quiet" style={{ fontSize: 13.5, margin: "6px 0 0" }}>
-          {t("Same model, same prompt, same tools. The only difference is the data each agent can reach. Both read the same snapshot of the bank, so their answers can be compared directly.")}
+          {t("Same model, same prompt, same tools. Each side has its own six source systems, loaded with the same snapshot of the bank, so their answers can be compared directly. The only difference is how each agent reaches that data: straight from the six systems, or through Tapstate's consolidated copy.")}
         </p>
         <Link className="datacard" to="/data">
           <b>{t("See the data")}</b>
