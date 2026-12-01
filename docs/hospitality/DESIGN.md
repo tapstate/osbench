@@ -179,12 +179,12 @@ Agreed with the retail thread (PR #12), so both industries plug in the same way:
 - Each domain has one generator module with the same three entry points: `baseline(conn, business_date, seed)`, `events(conn, rng, now)` for the live stream, and one shared reset script that takes the domain name.
 - Each domain gets its own `<domain>src` Postgres database with one schema per system, and `deploy/<domain>src-roles.sql` modelled on the bank roles.
 - `live.json` uses the bank format, with `protected_customers` covering the single-guest subjects.
-- This PR's build adds `%(now)s` and the per-date baseline. Retail reuses both as they are.
+- `%(now)s` in `live.py`, the per-domain package `server/osbench/domains/`, the per-date nightly baseline in `scripts/generate.py`, and `scripts/reset_domain.py` and `scripts/check_view.py` come from the retail build (PR #33). Hospitality reuses them as they are.
 - Neither industry touches the web app's UI.
 
 ## Build plan, after this is approved
 
-1. A generator module for `hotel` with `baseline` and `events`, the shared reset script with the per-date baseline, `%(now)s` in `live.py`, and `deploy/hotelsrc-roles.sql`.
+1. `server/osbench/domains/hotel.py`, in the shape of `retail.py`: `baseline`, `Generator`, `events`, the signatures, `load_warehouse`, `reference_view` and `PROBE`. Plus `deploy/hotelsrc-roles.sql`.
 2. `arms.yaml`, `catalog.yaml`, the three descriptions, `questions.json` and `live.json`, plus tests that the Python and SQL answers agree at the seed, as `tests/test_live.py` does for bank.
 3. The Tapstate view builder for the seven collections, and a verifier that checks it field for field against the sources.
 4. The live event stream on the same rules, with protected subjects.
