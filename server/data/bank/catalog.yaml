@@ -4,7 +4,7 @@
 source_arm: direct
 hide_fields: [email, phone]
 featured:
-  name: Tan Jia Hui
+  name: Karen Chan
   customer_id: CUST_0FE6E9CD
 
 # Per system: label, a short description, the table shown first, the columns holding a customer or

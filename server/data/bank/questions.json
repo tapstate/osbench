@@ -55,8 +55,8 @@
     "core_banking",
     "cards"
    ],
-   "text": "Customer Tan Jia Hui (the only customer with that name) has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
-   "title": "Which of Tan Jia Hui's cards are frozen, and which bank account is each one linked to?",
+   "text": "Customer Karen Chan (the only customer with that name) has frozen cards. List each frozen card's id and the id of the bank account it is linked to (an account id such as SB1785318658).",
+   "title": "Which of Karen Chan's cards are frozen, and which bank account is each one linked to?",
    "answer": [
     "all",
     [
@@ -134,8 +134,8 @@
     "core_banking",
     "payments"
    ],
-   "text": "For customer Valerie Yap Mei Xuan (the only customer with that name), list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates.",
-   "title": "Which automatic payments come out of Valerie Yap Mei Xuan's savings accounts, and what do they add up to each month?",
+   "text": "For customer Wendy Ng (the only customer with that name), list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates.",
+   "title": "Which automatic payments come out of Wendy Ng's savings accounts, and what do they add up to each month?",
    "answer": [
     "all",
     [
@@ -197,8 +197,8 @@
     "lending",
     "crm"
    ],
-   "text": "For customer Kelvin Tay Wei Ming (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in Singapore dollars to two decimals.",
-   "title": "Give a quick summary of Kelvin Tay Wei Ming: total balance, cards that still work, total owed on loans, and open service requests.",
+   "text": "For customer Kenneth Wong (the only customer with that name), report: (a) the total available balance across all of their accounts, (b) the number of their cards that are not frozen, (c) the total outstanding amount across their loans, and (d) the number of their open service requests. Give amounts in Singapore dollars to two decimals.",
+   "title": "Give a quick summary of Kenneth Wong: total balance, cards that still work, total owed on loans, and open service requests.",
    "answer": [
     "all",
     [
@@ -311,8 +311,8 @@
     "payments",
     "insurance"
    ],
-   "text": "For customer Foo Jia Hui (the only customer with that name), how many of each of the following do they hold: accounts, cards, deposits, loans, insurance policies, and mandates? Answer in the form 'accounts: N, cards: N, deposits: N, loans: N, insurance policies: N, mandates: N'.",
-   "title": "How many accounts, cards, deposits, loans, insurance policies and automatic payments does Foo Jia Hui have?",
+   "text": "For customer Stephanie Lee (the only customer with that name), how many of each of the following do they hold: accounts, cards, deposits, loans, insurance policies, and mandates? Answer in the form 'accounts: N, cards: N, deposits: N, loans: N, insurance policies: N, mandates: N'.",
+   "title": "How many accounts, cards, deposits, loans, insurance policies and automatic payments does Stephanie Lee have?",
    "answer": [
     "labeled",
     [
