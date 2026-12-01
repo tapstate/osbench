@@ -2,12 +2,12 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useLang } from "./i18n";
 
 // The e-mail gate (server/osbench/gate.py). After a few questions the server refuses further runs with
-// code "email_required"; this popup asks for an address, then for the code mailed to it, and calls
-// onVerified once the server has set the pass cookie. The server keeps the count, so this is only the form.
+// code "email_required"; this popup asks for an address, then, when the server mails codes, for the code,
+// and calls onVerified once the server has set the pass cookie. The server keeps the count, so this is only the form.
 
 type Err = { code: string; message: string; retry_s?: number; attempts_left?: number };
 
-async function post(path: string, body: unknown): Promise<{ ok: true; email?: string } | Err> {
+async function post(path: string, body: unknown): Promise<{ ok: true; email?: string; verified?: boolean } | Err> {
   try {
     const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const data = await r.json().catch(() => ({}));
@@ -20,7 +20,8 @@ async function post(path: string, body: unknown): Promise<{ ok: true; email?: st
 
 const isErr = (x: unknown): x is Err => !!x && typeof (x as Err).code === "string";
 
-export default function EmailGate({ after, onVerified, onClose }: { after: number; onVerified: () => void; onClose: () => void }) {
+/** verify: the server mails a code to check the address; without it, the address is only recorded. */
+export default function EmailGate({ after, verify, onVerified, onClose }: { after: number; verify: boolean; onVerified: () => void; onClose: () => void }) {
   const { lang, t } = useLang();
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -61,6 +62,7 @@ export default function EmailGate({ after, onVerified, onClose }: { after: numbe
     const r = await post("/api/verify/start", { email, lang });
     setBusy(false);
     if (isErr(r)) return setError(message(r));
+    if (r.verified) return onVerified();
     if (r.email) setEmail(r.email);
     setCode("");
     setStep("code");
@@ -90,7 +92,9 @@ export default function EmailGate({ after, onVerified, onClose }: { after: numbe
         {step === "email" ? (
           <>
             <h2 id="gate-title">{t("Keep asking questions")}</h2>
-            <p>{t("You have tried {n} questions. Enter your e-mail address to keep going. We will send you a code to confirm it.", { n: after })}</p>
+            <p>{verify
+              ? t("You have tried {n} questions. Enter your e-mail address to keep going. We will send you a code to confirm it.", { n: after })
+              : t("You have tried {n} questions. Enter your e-mail address to keep going.", { n: after })}</p>
             <label className="gate-label" htmlFor="gate-email">{t("E-mail address")}</label>
             <input ref={input} id="gate-email" className="gate-input" type="email" autoComplete="email" inputMode="email"
               required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
@@ -108,7 +112,7 @@ export default function EmailGate({ after, onVerified, onClose }: { after: numbe
         {error && <div className="gate-err" role="alert">{error}</div>}
         <button className="sendbtn gate-go" type="submit"
           disabled={busy || (step === "email" ? !email.trim() : code.length !== 6)}>
-          {busy ? t("Please wait…") : step === "email" ? t("Send code") : t("Verify and continue")}
+          {busy ? t("Please wait…") : step === "email" ? (verify ? t("Send code") : t("Continue")) : t("Verify and continue")}
         </button>
         {step === "code" && (
           <div className="gate-more">

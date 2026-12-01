@@ -1,4 +1,6 @@
 {
+ "You have tried {n} questions. Enter your e-mail address to keep going.": "您已试用了 {n} 个问题。请输入邮箱地址以继续。",
+ "Continue": "继续",
  "Keep asking questions": "继续提问",
  "You have tried {n} questions. Enter your e-mail address to keep going. We will send you a code to confirm it.": "您已试用了 {n} 个问题。请输入邮箱地址以继续，我们会发送一个验证码进行确认。",
  "E-mail address": "邮箱地址",

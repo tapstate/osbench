@@ -1,4 +1,6 @@
 {
+ "You have tried {n} questions. Enter your e-mail address to keep going.": "{n}件の質問をお試しいただきました。続けるにはメールアドレスを入力してください。",
+ "Continue": "続ける",
  "Keep asking questions": "質問を続ける",
  "You have tried {n} questions. Enter your e-mail address to keep going. We will send you a code to confirm it.": "{n}件の質問をお試しいただきました。続けるにはメールアドレスを入力してください。確認用のコードをお送りします。",
  "E-mail address": "メールアドレス",

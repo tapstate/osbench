@@ -10,13 +10,14 @@
   POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "arms": [a, b], "turnstile_token"}
                                  question_id "custom" with "text": the visitor's own question, live only, not checked
                                  -> {"id", "mode"}
-  POST /api/verify/start        {"email", "lang"}: mails a verification code (the e-mail gate, gate.py)
+  POST /api/verify/start        {"email", "lang"}: the e-mail gate (gate.py): mails a code, or, with no mailer,
+                                 records the address and sets the pass cookie at once ("verified": true)
   POST /api/verify/check        {"email", "code"}: checks it and sets the pass cookie
   GET  /api/runs/{id}            the run's state and, when finished, its result
   GET  /api/runs/{id}/events     server-sent events: every step of both agents, then the verdict
 
-After OSB_EMAIL_GATE_AFTER runs (default 5), a visitor without a verified e-mail address is refused
-any run with 403 {"code": "email_required"} until they verify one (gate.py).
+After OSB_EMAIL_GATE_AFTER runs (default 3), a visitor without a verified e-mail address is refused
+any run with 403 {"code": "email_required"} until they give one (gate.py).
 
 A live run that the cost guards refuse answers 429 or 503 with {"code", "message", "replay"}; replay
 says whether a recording of the same question is available instead.
@@ -33,7 +34,7 @@ Settings (environment):
   and the cost guards' settings, see guards.py: OSB_DAILY_BUDGET_USD, OSB_RUNS_PER_VISITOR, OSB_MAX_QUEUE,
   OSB_RESERVE_TOKENS, OSB_RUNS_PER_VERIFIED, OSB_LIVE, OSB_TURNSTILE_SITE_KEY, OSB_TURNSTILE_SECRET, OSB_LEDGER
   and the e-mail gate's, see gate.py: OSB_MAIL (ses | log), OSB_MAIL_FROM, OSB_MAIL_REGION, OSB_NOTIFY_EMAIL,
-  OSB_EMAIL_GATE_AFTER, OSB_GATE_DB
+  OSB_EMAIL_GATE_AFTER, OSB_EMAIL_LOG, OSB_GATE_DB
 """
 from __future__ import annotations
 
@@ -224,10 +225,13 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
     async def verify_start(req: VerifyStart, request: Request):
         vid = visitor_id(request)
         try:
-            email = await asyncio.to_thread(gate.send_code, req.email, vid, client_ip(request), i18n.lang_of(req.lang))
+            out = await asyncio.to_thread(gate.submit, req.email, vid, client_ip(request), i18n.lang_of(req.lang))
         except GateError as e:
             return gate_error(e)
-        return {"ok": True, "email": email}
+        res = JSONResponse({"ok": True, "email": out["email"], "verified": out["verified"]})
+        if out.get("token"):          # no mailer: the address is recorded and the visitor goes on at once
+            res.set_cookie(PASS_COOKIE, out["token"], max_age=400 * 86400, httponly=True, samesite="lax", secure=https(request))
+        return res
 
     @app.post("/api/verify/check")
     def verify_check(req: VerifyCheck, request: Request, response: Response):

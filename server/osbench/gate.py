@@ -1,16 +1,19 @@
 """The e-mail gate: after a few demo questions, a visitor proves an e-mail address before running more.
 
   - Every run a visitor starts (live, instant replay or their own question) is counted. Once they have
-    started OSB_EMAIL_GATE_AFTER runs (default 5), the server refuses further runs with code
-    "email_required" until they verify an address. The count is kept on the server and keyed two ways,
+    started OSB_EMAIL_GATE_AFTER runs (default 3), the server refuses further runs with code
+    "email_required" until they give an address. The count is kept on the server and keyed two ways,
     by a long-lived visitor cookie and by a salted hash of the address, so clearing cookies or
     changing address alone does not reset it.
-  - Verifying: the page posts the address, the server mails a 6-digit code, and the page posts the
-    code back. A correct code sets a pass cookie that the server looks up on every run. Codes expire
-    after 10 minutes and allow 5 attempts; sending is rate-limited per address and per visitor.
-  - Each time a code is sent, a notice goes to OSB_NOTIFY_EMAIL (who is testing), without the code.
-  - Mail goes through Amazon SES (OSB_MAIL=ses, from OSB_MAIL_FROM) or, for development, to the
-    server log (OSB_MAIL=log). With no mailer set, the gate is off.
+  - Without a mailer (OSB_MAIL unset, the default for now), no mail is sent: the address and the
+    notice for OSB_NOTIFY_EMAIL are appended as one JSON line to OSB_EMAIL_LOG (default
+    server/var/emails.log), and the visitor continues at once with a pass cookie.
+  - With a mailer (OSB_MAIL=ses from OSB_MAIL_FROM, or OSB_MAIL=log for development), the address is
+    verified: the server mails a 6-digit code and the page posts it back. A correct code sets the pass
+    cookie. Codes expire after 10 minutes and allow 5 attempts. Each code sent also mails a notice to
+    OSB_NOTIFY_EMAIL (who is testing), without the code.
+  - Either way, submissions are rate-limited per address and per visitor, and the server looks the
+    pass cookie up on every run.
 
 Codes are stored only as salted hashes. Addresses are stored, because knowing who tests the demo is the
 point of the gate.
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -107,10 +111,11 @@ class SesMailer(Mailer):
 
 
 class Gate:
-    def __init__(self, path: str | Path, mailer: Mailer | None, after: int = 5, notify: str | None = None,
-                 salt: str | None = None):
+    def __init__(self, path: str | Path, mailer: Mailer | None, after: int = 3, notify: str | None = None,
+                 salt: str | None = None, email_log: str | Path | None = None):
         self.after = after
         self.mailer = mailer
+        self.email_log = Path(email_log) if email_log else None
         self.notify = notify
         self.salt = salt or os.urandom(16).hex()
         self.path = str(path)
@@ -140,13 +145,21 @@ class Gate:
                 mailer = SesMailer(sender, env("OSB_MAIL_REGION"), env("OSB_MAIL_CONFIG_SET") or None)
         elif kind == "log":
             mailer = LogMailer()
-        return cls(env("OSB_GATE_DB", str(data_dir.parent / "var" / "gate.db")), mailer,
-                   after=int(env("OSB_EMAIL_GATE_AFTER", "5")), notify=env("OSB_NOTIFY_EMAIL") or None,
-                   salt=env("OSB_VISITOR_SALT") or None)
+        elif kind not in ("", "off", "none", "file"):
+            log.error("unknown OSB_MAIL=%r; no mail is sent", kind)
+        var = data_dir.parent / "var"
+        return cls(env("OSB_GATE_DB", str(var / "gate.db")), mailer,
+                   after=int(env("OSB_EMAIL_GATE_AFTER", "3")), notify=env("OSB_NOTIFY_EMAIL") or None,
+                   salt=env("OSB_VISITOR_SALT") or None, email_log=env("OSB_EMAIL_LOG", str(var / "emails.log")))
 
     @property
     def enabled(self) -> bool:
-        return self.mailer is not None and self.after > 0
+        return self.after > 0 and (self.mailer is not None or self.email_log is not None)
+
+    @property
+    def verify(self) -> bool:
+        """Whether an address is checked with a mailed code, or only recorded."""
+        return self.mailer is not None
 
     def _h(self, s: str) -> str:
         return hashlib.sha256(f"{self.salt}|{s}".encode()).hexdigest()[:24]
@@ -182,17 +195,42 @@ class Gate:
     def status(self, vid: str | None, ip: str, token: str | None) -> dict:
         email = self.verified(token)
         used = self.used(vid, ip) if self.enabled else 0
-        return {"enabled": self.enabled, "after": self.after, "used": used, "verified": email is not None,
+        return {"enabled": self.enabled, "after": self.after, "verify": self.verify, "used": used, "verified": email is not None,
                 "required": self.enabled and email is None and used >= self.after}
 
     # --- verifying ----------------------------------------------------------------------------
 
-    def send_code(self, email: str, vid: str | None, ip: str, lang: str = "en") -> str:
+    def submit(self, email: str, vid: str | None, ip: str, lang: str = "en") -> dict:
+        """The page's address. With a mailer, sends a code: {"email", "verified": False}. Without one,
+        records the address and lets the visitor on: {"email", "verified": True, "token"}."""
+        if self.verify:
+            return {"email": self.send_code(email, vid, ip, lang), "verified": False}
         if not self.enabled:
             raise GateError("gate_off", "E-mail verification is not needed on this server.", 404)
         email = normalize(email)
         now = time.time()
-        ipk = self.ipkey(ip)
+        self._limit(email, vid, self.ipkey(ip), now)
+        when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+        line = {"at": when, "email": email, "questions_run": self.used(vid, ip), "lang": lang,
+                "notify": self.notify, "notice": f"OSBench: {email} is testing the demo" if self.notify else None}
+        try:
+            self.email_log.parent.mkdir(parents=True, exist_ok=True)
+            with self.lock, open(self.email_log, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        except OSError:
+            log.exception("writing the e-mail log failed")
+        log.info("tester %s", email)
+        with self.lock:
+            self.db.execute("INSERT INTO gate_codes VALUES (?, '', 0, 0, ?, ?, ?, ?)", (email, vid, self.ipkey(ip), lang, now))
+        return {"email": email, "verified": True, "token": self._pass(email, vid, now)}
+
+    def _pass(self, email: str, vid: str | None, now: float) -> str:
+        token = secrets.token_urlsafe(24)
+        with self.lock:
+            self.db.execute("INSERT INTO gate_passes VALUES (?, ?, ?, ?)", (self._h(f"pass|{token}"), email, vid, now))
+        return token
+
+    def _limit(self, email: str, vid: str | None, ipk: str, now: float) -> None:
         with self.lock:
             (last,) = self.db.execute("SELECT MAX(at) FROM gate_codes WHERE email = ?", (email,)).fetchone()
             (per_email,) = self.db.execute("SELECT COUNT(*) FROM gate_codes WHERE email = ? AND at > ?",
@@ -204,6 +242,14 @@ class Gate:
                             retry_s=int(RESEND_S - (now - last)) + 1)
         if per_email >= SENDS_PER_EMAIL_DAY or per_visitor >= SENDS_PER_VISITOR_HOUR:
             raise GateError("too_many", "Too many codes were asked for. Please try again later.", 429)
+
+    def send_code(self, email: str, vid: str | None, ip: str, lang: str = "en") -> str:
+        if not self.verify:
+            raise GateError("gate_off", "E-mail verification is not needed on this server.", 404)
+        email = normalize(email)
+        now = time.time()
+        ipk = self.ipkey(ip)
+        self._limit(email, vid, ipk, now)
         code = f"{secrets.randbelow(1_000_000):06d}"
         subject, body = MAIL.get(lang, MAIL["en"])
         try:
@@ -234,7 +280,7 @@ class Gate:
 
     def check_code(self, email: str, code: str, vid: str | None) -> str:
         """Returns a new pass token, or raises GateError."""
-        if not self.enabled:
+        if not self.verify:
             raise GateError("gate_off", "E-mail verification is not needed on this server.", 404)
         email = normalize(email)
         code = re.sub(r"\D", "", code or "")
@@ -253,7 +299,5 @@ class Gate:
                 raise GateError("wrong_code", "That code is not right. Please check the e-mail and try again.",
                                 attempts_left=left)
             self.db.execute("UPDATE gate_codes SET expires = 0 WHERE email = ?", (email,))
-            token = secrets.token_urlsafe(24)
-            self.db.execute("INSERT INTO gate_passes VALUES (?, ?, ?, ?)", (self._h(f"pass|{token}"), email, vid, now))
         log.info("verified %s", email)
-        return token
+        return self._pass(email, vid, now)

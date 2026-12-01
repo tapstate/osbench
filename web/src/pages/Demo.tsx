@@ -825,7 +825,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
       </div>
       <Tour steps={TOUR} restart={tourKey} />
       {gateFor && (
-        <EmailGate after={status?.gate?.after ?? 5} onClose={() => setGateFor(null)}
+        <EmailGate after={status?.gate?.after ?? 3} verify={status?.gate?.verify ?? false} onClose={() => setGateFor(null)}
           onVerified={() => { const as = gateFor; setGateFor(null); refreshStatus(); begin(as); }} />
       )}
     </main>
