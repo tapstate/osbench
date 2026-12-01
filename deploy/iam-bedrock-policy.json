@@ -4,12 +4,28 @@
     {
       "Sid": "InvokePickerModelsThroughApacProfiles",
       "Effect": "Allow",
-      "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
       "Resource": [
         "arn:aws:bedrock:ap-southeast-1:*:inference-profile/apac.amazon.nova-pro-v1:0",
         "arn:aws:bedrock:ap-southeast-1:*:inference-profile/apac.amazon.nova-lite-v1:0",
         "arn:aws:bedrock:*::foundation-model/amazon.nova-pro-v1:0",
         "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0"
+      ]
+    },
+    {
+      "Sid": "InvokeKimiK3ThroughGlobalProfile",
+      "Effect": "Allow",
+      "Action": [
+        "bedrock:InvokeModel",
+        "bedrock:InvokeModelWithResponseStream"
+      ],
+      "Resource": [
+        "arn:aws:bedrock:ap-southeast-1:*:inference-profile/global.moonshotai.kimi-k3",
+        "arn:aws:bedrock:*::foundation-model/moonshotai.kimi-k3",
+        "arn:aws:bedrock:::foundation-model/moonshotai.kimi-k3"
       ]
     }
   ]
