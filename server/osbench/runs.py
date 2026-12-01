@@ -71,10 +71,13 @@ class Run:
 
 class RunManager:
     def __init__(self, domain: Domain, backend: Backend, limits: Limits | None = None, sandbox_mode: str | None = None,
-                 max_concurrent: int = 4, grace_s: float = 15.0, reference=None, oracle: Oracle | None = None):
+                 max_concurrent: int = 4, grace_s: float = 15.0, reference=None, oracle: Oracle | None = None,
+                 private: dict[str, Backend] | None = None):
         self.domain = domain
         self.oracle = oracle            # live expected answers; None means each question's fixed answer
         self.backend = backend
+        # Private models, "<prefix>:<model>": run on another backend, e.g. "claude-code:opus" (api.py).
+        self.private = private or {}
         self.limits = limits or Limits()
         self.sandbox_mode = sandbox_mode
         self.grace_s = grace_s
@@ -101,6 +104,13 @@ class RunManager:
             raise ValueError(f"a run compares two or three different agents of: {', '.join(self.domain.arms)}")
         return pair
 
+    def backend_for(self, model: str) -> tuple[Backend, str]:
+        """The backend a model runs on, and the model id that backend expects."""
+        prefix, _, rest = model.partition(":")
+        if rest and prefix in self.private:
+            return self.private[prefix], rest
+        return self.backend, model
+
     def runnable(self, q: Question) -> bool:
         """A question without a fixed answer needs the live checker; a visitor's own has none to check."""
         return q.id == custom.ID or q.answer is not None or (q.live is not None and self.oracle is not None)
@@ -110,8 +120,9 @@ class RunManager:
               question: Question | None = None, lang: str = "en") -> Run:
         """question: a visitor's own question (custom.question), instead of a prepared one by id."""
         q = question or self.domain.questions[question_id]
-        run = Run(id=run_id or self.new_id(), question=q, model=model, backend=self.backend.name,
-                  comparable=self.backend.comparable, arms=self.pair(arms, q), text=q.text, lang=lang)
+        backend, _ = self.backend_for(model)
+        run = Run(id=run_id or self.new_id(), question=q, model=model, backend=backend.name,
+                  comparable=backend.comparable, arms=self.pair(arms, q), text=q.text, lang=lang)
         self.runs[run.id] = run
         run.task = asyncio.create_task(self._execute(run, on_done))
         return run
@@ -203,7 +214,8 @@ class RunManager:
         try:
             # The backends keep their own deadline; this outer one also covers a tool call or a
             # backend that never returns, so every arm ends and the run always reaches its verdict.
-            res = await asyncio.wait_for(self.backend.run(run.model, system, user, tools, emit, self.limits),
+            backend, model = self.backend_for(run.model)
+            res = await asyncio.wait_for(backend.run(model, system, user, tools, emit, self.limits),
                                          self.limits.timeout_s + self.grace_s)
         except asyncio.TimeoutError:
             res = AgentResult(answer=None, stop="timeout",

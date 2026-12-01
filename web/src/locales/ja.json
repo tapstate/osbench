@@ -403,5 +403,6 @@
  "How much do high-net-worth, affluent and everyday customers each owe on their loans?": "富裕層、準富裕層、一般の顧客は、それぞれローンでいくら借りていますか？",
  "How many customers have all four: a fixed or recurring deposit, a loan, an insurance policy and a credit card?": "定期預金または積立預金、ローン、保険契約、クレジットカードの4つすべてを持っている顧客は何人ですか？",
  "How many customers with a frozen card have had money taken out of one of their accounts today?": "凍結されたカードを持つ顧客のうち、今日いずれかの口座からお金が引き落とされたのは何人ですか？",
- "Among customers with a loan and a savings account, how many would have less than S$5,000 left in savings if one round of their loan, insurance and automatic payments came out right now?": "ローンと普通預金口座を持つ顧客のうち、ローン、保険、自動支払いを今すぐ1回分ずつ引き落とすと、普通預金の残高がS$5,000未満になるのは何人ですか？"
+ "Among customers with a loan and a savings account, how many would have less than S$5,000 left in savings if one round of their loan, insurance and automatic payments came out right now?": "ローンと普通預金口座を持つ顧客のうち、ローン、保険、自動支払いを今すぐ1回分ずつ引き落とすと、普通預金の残高がS$5,000未満になるのは何人ですか？",
+ "Private (self-testing)": "非公開（セルフテスト用）"
 }

@@ -20,7 +20,7 @@ export type Question = {
   freshness?: boolean;   // about today's changes, which a nightly copy does not have
 };
 
-export type Model = { id: string; label: string; provider: string; tool_use: string; note: string };
+export type Model = { id: string; label: string; provider: string; tool_use: string; note: string; private?: boolean };
 
 export type Freshness = {
   live: boolean;
@@ -128,8 +128,29 @@ export class Refusal extends Error {
   }
 }
 
+// The owner's key for the private model (OSB_ADMIN_TOKEN on the server): opened once as ?admin=<key>,
+// then kept in this browser and sent with each request. Without it the private model is not offered.
+const ADMIN_KEY = "osb-admin";
+function adminKey(): string {
+  try {
+    const url = new URL(window.location.href);
+    const k = url.searchParams.get("admin");
+    if (k !== null) {
+      if (k) localStorage.setItem(ADMIN_KEY, k);
+      else localStorage.removeItem(ADMIN_KEY);      // ?admin= with no value forgets it
+      url.searchParams.delete("admin");
+      window.history.replaceState(null, "", url.toString());
+    }
+    return localStorage.getItem(ADMIN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+const ADMIN = adminKey();
+const auth = (h: Record<string, string> = {}): Record<string, string> => (ADMIN ? { ...h, "x-osb-admin": ADMIN } : h);
+
 async function get<T>(path: string): Promise<T> {
-  const r = await fetch(path);
+  const r = await fetch(path, { headers: auth() });
   if (!r.ok) throw new Error(`${path}: ${r.status}`);
   return r.json();
 }
@@ -143,7 +164,7 @@ export const api = {
   async start(body: { question_id: string; model: string; mode: "live" | "replay"; arms?: Pair; turnstile_token?: string; text?: string; lang?: string }) {
     const r = await fetch("/api/runs", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: auth({ "content-type": "application/json" }),
       body: JSON.stringify(body),
     });
     const data = await r.json().catch(() => ({}));
