@@ -6,6 +6,8 @@ import Demo from "./pages/Demo";
 import Data from "./pages/Data";
 import Methods from "./pages/Methods";
 import { LangPicker, useT } from "./i18n";
+import Cta from "./Cta";
+import { TAPSTATE_CLOUD_URL } from "./links";
 
 /** Polls /api/status so the header and the demo share one view of the budget and freshness. */
 function useStatus(): [Status | null, () => void] {
@@ -68,6 +70,7 @@ export default function App() {
           {loc.pathname === "/demo" && (
             <button type="button" onClick={() => setTourKey((k) => k + 1)}>{t("Guided tour")}</button>
           )}
+          <a className="navcta" href={TAPSTATE_CLOUD_URL} target="_blank" rel="noopener">{t("Tapstate Cloud")}</a>
           <LangPicker />
         </nav>
         <Freshness status={status} />
@@ -79,6 +82,7 @@ export default function App() {
         <Route path="/methods" element={<Methods />} />
         <Route path="*" element={<Home />} />
       </Routes>
+      <Cta />
     </>
   );
 }
