@@ -10,8 +10,14 @@
   POST /api/runs                 {"question_id", "model", "mode": "live"|"replay", "arms": [a, b], "turnstile_token"}
                                  question_id "custom" with "text": the visitor's own question, live only, not checked
                                  -> {"id", "mode"}
+  POST /api/verify/start        {"email", "lang"}: the e-mail gate (gate.py): mails a code, or, with no mailer,
+                                 records the address and sets the pass cookie at once ("verified": true)
+  POST /api/verify/check        {"email", "code"}: checks it and sets the pass cookie
   GET  /api/runs/{id}            the run's state and, when finished, its result
   GET  /api/runs/{id}/events     server-sent events: every step of both agents, then the verdict
+
+After OSB_EMAIL_GATE_AFTER runs (default 3), a visitor without a verified e-mail address is refused
+any run with 403 {"code": "email_required"} until they give one (gate.py).
 
 A live run that the cost guards refuse answers 429 or 503 with {"code", "message", "replay"}; replay
 says whether a recording of the same question is available instead.
@@ -26,7 +32,9 @@ Settings (environment):
   OSB_FRESHNESS_FILE  JSON written by the change generator, shown in the page header
   OSB_ORACLE_DSN      the live checker's read-only role on banksrc; unset means fixed expected answers (live.py)
   and the cost guards' settings, see guards.py: OSB_DAILY_BUDGET_USD, OSB_RUNS_PER_VISITOR, OSB_MAX_QUEUE,
-  OSB_RESERVE_TOKENS, OSB_LIVE, OSB_TURNSTILE_SITE_KEY, OSB_TURNSTILE_SECRET, OSB_LEDGER
+  OSB_RESERVE_TOKENS, OSB_RUNS_PER_VERIFIED, OSB_LIVE, OSB_TURNSTILE_SITE_KEY, OSB_TURNSTILE_SECRET, OSB_LEDGER
+  and the e-mail gate's, see gate.py: OSB_MAIL (ses | log), OSB_MAIL_FROM, OSB_MAIL_REGION, OSB_NOTIFY_EMAIL,
+  OSB_EMAIL_GATE_AFTER, OSB_EMAIL_LOG, OSB_GATE_DB
 """
 from __future__ import annotations
 
@@ -36,7 +44,9 @@ import os
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+import secrets
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -44,6 +54,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from .backends.base import Backend
 from .config import DATA_DIR, load_domain, load_models
+from .gate import PASS_COOKIE, VISITOR_COOKIE, Gate, GateError
 from .guards import Guards, Price, Refused
 from .live import Oracle
 from .catalog import Catalog
@@ -62,6 +73,16 @@ class RunRequest(BaseModel):
     turnstile_token: str | None = None
     text: str | None = None          # with question_id "custom": the visitor's own question
     lang: str | None = None          # the page language (en, ja, zh) for the text the server writes
+
+
+class VerifyStart(BaseModel):
+    email: str
+    lang: str | None = None
+
+
+class VerifyCheck(BaseModel):
+    email: str
+    code: str
 
 
 def make_backend(name: str) -> Backend:
@@ -96,7 +117,7 @@ def read_freshness() -> dict | None:
 
 def create_app(backend: Backend | None = None, domain: str | None = None, sandbox_mode: str | None = None,
                data_dir=None, guards: Guards | None = None, web_dir: str | Path | None = None,
-               oracle: Oracle | None = None) -> FastAPI:
+               oracle: Oracle | None = None, gate: Gate | None = None) -> FastAPI:
     backend = backend or make_backend(os.environ.get("OSB_BACKEND", "bedrock"))
     data_dir = Path(data_dir) if data_dir else DATA_DIR
     dom = load_domain(domain or os.environ.get("OSB_DOMAIN", "bank"), data_dir)
@@ -106,6 +127,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
     else:       # development backends run on a subscription, not on the Bedrock budget
         prices = {os.environ.get("OSB_DEV_MODEL", "opus"): Price(0, 0)}
     guards = guards or Guards.from_env(prices, data_dir)
+    gate = gate or Gate.from_env(data_dir)
     replays = ReplayLibrary(data_dir / dom.name / "replays")
     data_cat = Catalog(dom, data_dir)
     oracle = oracle or Oracle.from_env()
@@ -129,6 +151,30 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         return dev, [{"id": dev, "label": f"{dev} (Claude Code, dev only)", "provider": "Anthropic",
                       "tool_use": "good", "note": "Token counts are not comparable with Bedrock."}]
 
+    def https(request: Request) -> bool:
+        proto = request.headers.get("x-forwarded-proto") if os.environ.get("OSB_TRUST_PROXY") == "1" else None
+        return (proto or request.url.scheme) == "https"
+
+    @app.middleware("http")
+    async def visitor_cookie(request: Request, call_next):
+        """The long-lived visitor cookie the e-mail gate counts runs by, set on an API call's first sight."""
+        vid = request.cookies.get(VISITOR_COOKIE)
+        fresh = not vid or len(vid) > 64
+        if fresh:
+            vid = secrets.token_urlsafe(16)
+        request.state.vid = vid
+        response = await call_next(request)
+        if fresh and request.url.path.startswith("/api/"):
+            response.set_cookie(VISITOR_COOKIE, vid, max_age=400 * 86400, httponly=True, samesite="lax",
+                                secure=https(request))
+        return response
+
+    def visitor_id(request: Request) -> str:
+        return request.state.vid
+
+    def gate_error(e: GateError) -> JSONResponse:
+        return JSONResponse({"code": e.code, "message": e.message, **e.extra}, status_code=e.status)
+
     def label(model: str) -> str:
         m = catalog.get(model)
         return m.label if m else model
@@ -142,7 +188,10 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         mgr = manager()
         mgr.prune()
         default, _ = picker()
-        out = guards.status(guards.visitor(client_ip(request)), model or default)
+        ip = client_ip(request)
+        verified = gate.verified(request.cookies.get(PASS_COOKIE)) is not None
+        out = guards.status(guards.visitor(ip), model or default, verified=verified)
+        out["gate"] = gate.status(visitor_id(request), ip, request.cookies.get(PASS_COOKIE))
         out.update(backend=backend.name, comparable=backend.comparable, domain=dom.name,
                    queue={"waiting": mgr.queue_len, "max": guards.max_queue},
                    freshness=read_freshness(), replays=len(replays.items),
@@ -172,6 +221,28 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
     def replay_list():
         return {"replays": replays.list()}
 
+    @app.post("/api/verify/start")
+    async def verify_start(req: VerifyStart, request: Request):
+        vid = visitor_id(request)
+        try:
+            out = await asyncio.to_thread(gate.submit, req.email, vid, client_ip(request), i18n.lang_of(req.lang))
+        except GateError as e:
+            return gate_error(e)
+        res = JSONResponse({"ok": True, "email": out["email"], "verified": out["verified"]})
+        if out.get("token"):          # no mailer: the address is recorded and the visitor goes on at once
+            res.set_cookie(PASS_COOKIE, out["token"], max_age=400 * 86400, httponly=True, samesite="lax", secure=https(request))
+        return res
+
+    @app.post("/api/verify/check")
+    def verify_check(req: VerifyCheck, request: Request, response: Response):
+        vid = visitor_id(request)
+        try:
+            token = gate.check_code(req.email, req.code, vid)
+        except GateError as e:
+            return gate_error(e)
+        response.set_cookie(PASS_COOKIE, token, max_age=400 * 86400, httponly=True, samesite="lax", secure=https(request))
+        return {"ok": True}
+
     @app.post("/api/runs")
     async def start(req: RunRequest, request: Request):
         lang = i18n.lang_of(req.lang)
@@ -190,6 +261,12 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
         elif req.question_id not in dom.questions:
             raise HTTPException(404, "unknown question")
         q = own or dom.questions[req.question_id]
+        ip = client_ip(request)
+        vid = visitor_id(request)
+        pass_token = request.cookies.get(PASS_COOKIE)
+        if gate.required(vid, ip, pass_token):
+            return JSONResponse({"code": "email_required", "message": tr("Please verify your e-mail address to "
+                                 "keep running questions."), "replay": False}, status_code=403)
         mgr = manager()
         mgr.prune()
         default, entries = picker()
@@ -202,19 +279,21 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             rec = replays.find(req.question_id, model, pair)
             if not rec:
                 raise HTTPException(404, "no recording of this question yet")
-            return {"id": mgr.start_replay(rec, lang=lang).id, "mode": "replay"}
+            run = mgr.start_replay(rec, lang=lang)
+            gate.record(run.id, vid, ip)
+            return {"id": run.id, "mode": "replay"}
         if model not in {m["id"] for m in entries}:
             raise HTTPException(400, f"model {model!r} is not offered")
         if not mgr.runnable(q):
             return JSONResponse({"code": "no_live_checker", "message": tr("This question is checked against the live "
                                  "sources, and the live checker is not running."),
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=503)
-        ip = client_ip(request)
         visitor = guards.visitor(ip)
         run_id = mgr.new_id()
         try:
             await guards.check_bot(req.turnstile_token, ip)
-            guards.admit(run_id, model, visitor, mgr.queue_len, agents=len(pair))
+            guards.admit(run_id, model, visitor, mgr.queue_len, agents=len(pair),
+                         verified=gate.verified(pass_token) is not None)
         except Refused as e:
             return JSONResponse({"code": e.code, "message": tr(e.message),
                                  "replay": replays.find(req.question_id, model, pair) is not None}, status_code=e.status)
@@ -224,6 +303,7 @@ def create_app(backend: Backend | None = None, domain: str | None = None, sandbo
             guards.finish(run.id, visitor, guards.cost(model, arms))
 
         run = mgr.start(req.question_id, model, run_id=run_id, on_done=done, arms=pair, question=own, lang=lang)
+        gate.record(run.id, vid, ip)
         return {"id": run.id, "mode": "live"}
 
     @app.get("/api/runs/{run_id}")

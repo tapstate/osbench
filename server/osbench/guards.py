@@ -3,7 +3,8 @@
   - A daily budget in US dollars (default $30). Each live run reserves its worst-case cost before it
     starts, and the reservation is replaced by the real cost when it ends, so concurrent runs can
     never overshoot the cap. Days are UTC.
-  - A per-visitor allowance of live runs per day (default 5), and one live run at a time per visitor.
+  - A per-visitor allowance of live runs per day (default 5; OSB_RUNS_PER_VERIFIED, default 20, once the
+    visitor has verified an e-mail address, see gate.py), and one live run at a time per visitor.
   - A bounded queue: when every slot is busy and the queue is full, new live runs are refused.
   - An optional bot check (Cloudflare Turnstile) on every live run.
   - A switch that turns live runs off altogether.
@@ -100,12 +101,13 @@ class Ledger:
 
 class Guards:
     def __init__(self, ledger: Ledger, prices: dict[str, Price], daily_usd: float = 30.0, per_visitor: int = 5,
-                 max_queue: int = 8, reserve_tokens: int = 400_000, live: bool = True,
+                 max_queue: int = 8, reserve_tokens: int = 400_000, live: bool = True, per_verified: int | None = None,
                  turnstile_site_key: str | None = None, turnstile_secret: str | None = None, salt: str | None = None):
         self.ledger = ledger
         self.prices = prices
         self.daily_usd = daily_usd
         self.per_visitor = per_visitor
+        self.per_verified = per_verified if per_verified is not None else per_visitor
         self.max_queue = max_queue
         self.reserve_tokens = reserve_tokens      # worst case per run, both agents together
         self.live = live
@@ -120,6 +122,7 @@ class Guards:
         return cls(Ledger(env("OSB_LEDGER", str(data_dir.parent / "var" / "ledger.db"))), prices,
                    daily_usd=float(env("OSB_DAILY_BUDGET_USD", "30")), per_visitor=int(env("OSB_RUNS_PER_VISITOR", "5")),
                    max_queue=int(env("OSB_MAX_QUEUE", "8")), reserve_tokens=int(env("OSB_RESERVE_TOKENS", "400000")),
+                   per_verified=int(env("OSB_RUNS_PER_VERIFIED", "20")),
                    live=env("OSB_LIVE", "on").lower() not in ("off", "0", "false", "no"),
                    turnstile_site_key=env("OSB_TURNSTILE_SITE_KEY") or None,
                    turnstile_secret=env("OSB_TURNSTILE_SECRET") or None, salt=env("OSB_VISITOR_SALT") or None)
@@ -141,7 +144,10 @@ class Guards:
             return 0.0
         return round(sum(p.cost(a.get("tokens", {})) for a in arms.values()), 6)
 
-    def admit(self, run_id: str, model: str, visitor: str, queue_len: int, agents: int = 2) -> float:
+    def allowance(self, verified: bool = False) -> int:
+        return max(self.per_visitor, self.per_verified) if verified else self.per_visitor
+
+    def admit(self, run_id: str, model: str, visitor: str, queue_len: int, agents: int = 2, verified: bool = False) -> float:
         """Raises Refused, or books the run's reservation and returns it."""
         if not self.live:
             raise Refused("live_off", "Live runs are switched off right now.", 503)
@@ -152,7 +158,7 @@ class Guards:
         if queue_len >= self.max_queue:
             raise Refused("busy", "Every live slot is busy and the queue is full. Try again in a minute.")
         usd = self.estimate(model, agents)
-        self.ledger.reserve(run_id, usd, model, visitor, self.daily_usd, self.per_visitor)
+        self.ledger.reserve(run_id, usd, model, visitor, self.daily_usd, self.allowance(verified))
         self.active[visitor] = run_id
         return usd
 
@@ -173,7 +179,8 @@ class Guards:
         if not r.json().get("success"):
             raise Refused("bot_check", "The check did not pass. Please try again.", 403)
 
-    def status(self, visitor: str, model: str | None = None) -> dict:
+    def status(self, visitor: str, model: str | None = None, verified: bool = False) -> dict:
+        per_day = self.allowance(verified)
         spent = self.ledger.spent()
         left = max(0.0, self.daily_usd - spent)
         mine = self.ledger.visitor_runs(visitor)
@@ -183,10 +190,10 @@ class Guards:
             reason = "live_off"
         elif left < est or left <= 0:
             reason = "budget"
-        elif mine >= self.per_visitor:
+        elif mine >= per_day:
             reason = "visitor_limit"
         return {"live": reason is None, "reason": reason,
                 "budget": {"daily_usd": self.daily_usd, "spent_usd": round(spent, 2), "left_usd": round(left, 2)},
-                "visitor": {"runs_left": max(0, self.per_visitor - mine), "per_day": self.per_visitor,
+                "visitor": {"runs_left": max(0, per_day - mine), "per_day": per_day,
                             "running": visitor in self.active},
                 "turnstile_site_key": self.turnstile_site_key}

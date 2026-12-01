@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendGateMailFromOsbenchDomainOnly",
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail"],
+      "Resource": "arn:aws:ses:ap-southeast-1:*:identity/osbench.tapstate.com",
+      "Condition": {"StringLike": {"ses:FromAddress": "*@osbench.tapstate.com"}}
+    }
+  ]
+}

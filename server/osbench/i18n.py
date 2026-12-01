@@ -125,6 +125,9 @@ SENTENCES: dict[str, dict[str, str]] = {
     "Your live runs reset at 00:00 UTC.": {
         "ja": "ライブ実行の回数は 00:00 UTC にリセットされます。",
         "zh": "你的实时运行次数将于 UTC 00:00 重置。"},
+    "Please verify your e-mail address to keep running questions.": {
+        "ja": "引き続き質問を実行するには、メールアドレスを確認してください。",
+        "zh": "请验证您的邮箱地址，以便继续运行问题。"},
     "Live runs are switched off right now.": {
         "ja": "現在、ライブ実行は停止しています。",
         "zh": "实时运行目前已关闭。"},

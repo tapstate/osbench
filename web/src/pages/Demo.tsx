@@ -20,6 +20,7 @@ import {
   Verdict,
 } from "../api";
 import Tour, { TourStep } from "../Tour";
+import EmailGate from "../EmailGate";
 import { Rich, T, useLang, useT } from "../i18n";
 import { ExArm, HowTapstate, SameCustomer, stats, WhyGap } from "./Explain";
 
@@ -517,6 +518,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
   const [pair, setPair] = useState<Pair>(DEFAULT_PAIR);
   const [pairTouched, setPairTouched] = useState(false);
   const [notice, setNotice] = useState<{ text: string; replay?: boolean } | null>(null);
+  const [gateFor, setGateFor] = useState<"live" | "replay" | null>(null);    // the e-mail popup, and the run it holds
   const [now, setNow] = useState(Date.now());
   const [loadError, setLoadError] = useState<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
@@ -603,7 +605,8 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         if (e.type === "verdict" || e.type === "error") refreshStatus();
       });
     } catch (err) {
-      if (err instanceof Refusal) setNotice({ text: err.message, replay: err.replay });
+      if (err instanceof Refusal && err.code === "email_required") setGateFor(as);
+      else if (err instanceof Refusal) setNotice({ text: err.message, replay: err.replay });
       else setNotice({ text: (err as Error).message });
       if (as === "live") bot.reset();
       refreshStatus();
@@ -821,6 +824,10 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
         </section>
       </div>
       <Tour steps={TOUR} restart={tourKey} />
+      {gateFor && (
+        <EmailGate after={status?.gate?.after ?? 3} verify={status?.gate?.verify ?? false} onClose={() => setGateFor(null)}
+          onVerified={() => { const as = gateFor; setGateFor(null); refreshStatus(); begin(as); }} />
+      )}
     </main>
   );
 }

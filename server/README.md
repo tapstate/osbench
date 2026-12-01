@@ -36,6 +36,7 @@ For work on the pages, run `npm run dev` in `web/` as well: it serves them on :5
 | `OSB_RESERVE_TOKENS` | tokens reserved against the budget when a run starts, default `400000` (each agent stops at 200,000) |
 | `OSB_LIVE` | `off` turns live runs off; replays keep working |
 | `OSB_TURNSTILE_SITE_KEY`, `OSB_TURNSTILE_SECRET` | turn on the Cloudflare Turnstile bot check for live runs |
+| `OSB_MAIL`, `OSB_MAIL_FROM`, `OSB_NOTIFY_EMAIL`, `OSB_EMAIL_GATE_AFTER`, `OSB_EMAIL_LOG`, `OSB_RUNS_PER_VERIFIED`, `OSB_GATE_DB` | the e-mail gate after 3 questions, see [`deploy/EMAIL.md`](../deploy/EMAIL.md); with `OSB_MAIL` unset, addresses are logged to a file and nothing is mailed |
 | `OSB_TRUST_PROXY` | `1` behind Caddy, so visitors are told apart by their own address |
 | `OSB_LEDGER` | SQLite file for the day's spend, default `server/var/ledger.db` |
 | `OSB_FRESHNESS_FILE` | JSON the change generator writes; shown in the page header |
@@ -54,6 +55,8 @@ into six systems, loads them into banksrc (`dab/load_bank_to_postgres.py`) and b
 | `GET /api/models` | the model picker for the active backend |
 | `GET /api/arms` | the agents a run can compare (direct, tapstate, warehouse) and the default pair |
 | `POST /api/runs` `{"question_id", "model", "mode", "arms", "turnstile_token"}` | starts a comparison (`mode` is `live` or `replay`), returns `{"id", "mode"}`; a refused live run answers 429/503 with `{"code", "message", "replay"}` |
+| `POST /api/verify/start` `{"email", "lang"}` | the e-mail gate: with no mailer, records the address and sets the pass cookie at once (`"verified": true`); with SES, mails a 6-digit code (and the tester notice); errors `invalid_email`, `too_soon`, `too_many`, `mail_failed` |
+| `POST /api/verify/check` `{"email", "code"}` | checks the code and sets the pass cookie; errors `wrong_code` (with `attempts_left`), `expired`. Once the gate applies, `POST /api/runs` answers 403 `email_required` until then |
 | `GET /api/runs/{id}/events` | SSE: `queued`, `started`, then per agent `turn`, `tool` (system, query, rows, characters added to context) and `done`, then `verdict` |
 | `GET /api/runs/{id}` | state and result |
 
