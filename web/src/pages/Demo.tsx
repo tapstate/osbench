@@ -722,7 +722,7 @@ export default function Demo({ status, refreshStatus, tourKey }: { status: Statu
                 if (!qs.length) return null;
                 return (
                   <optgroup key={g} label={t(GROUP_LABELS[g]?.long ?? g)}>
-                    {qs.map((x) => <option key={x.id} value={x.id}>{t(pickerText(x.text))}</option>)}
+                    {qs.map((x) => <option key={x.id} value={x.id}>{t(x.title ?? pickerText(x.text))}</option>)}
                   </optgroup>
                 );
               })}

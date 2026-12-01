@@ -1,0 +1,31 @@
+# Compose override for the bank stack on the public host (README step 3), used with
+# agent-state-bench's projects/banking-state-bench/stack/docker-compose.yml, both copied to /opt/bank:
+#   docker compose -p bank-bench -f docker-compose.yml -f bank-stack.override.yml up -d
+# Tapstate 0.8.0 in installation mode; MongoDB's cache capped at 2 GB with authorization on;
+# everything on loopback. No tls-gateway: Caddy serves the site, and Tapstate's own UI stays
+# private (SSH tunnel to 127.0.0.1:18080).
+services:
+  mongo:
+    command: ["--replSet", "rs0", "--bind_ip_all", "--wiredTigerCacheSizeGB", "2", "--auth", "--keyFile", "/etc/mongo-keyfile"]
+    volumes:
+      - /opt/bank/mongo-keyfile:/etc/mongo-keyfile:ro
+    # The set is already initiated; with auth on, an unauthenticated hello is all the check can ask.
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "if (!db.hello().isWritablePrimary) { quit(1) }"]
+    restart: unless-stopped
+  postgres:
+    restart: unless-stopped
+  server:
+    image: ghcr.io/tapstate/tapstate:0.8.0
+    restart: unless-stopped
+    environment: !override
+      TAPSTATE_INSTALLATION_DIRECTORY: /var/lib/tapstate/installation
+      TAPSTATE_CONNECTORS_SEED_DIR: /opt/tapstate/connectors
+    volumes:
+      - tapstate-080-installation:/var/lib/tapstate
+      - /opt/bank/tapstate-cli-0.8.0/connectors:/opt/tapstate/connectors:ro
+    ports: !override ["127.0.0.1:18080:8080"]
+  bootstrap:
+    profiles: ["never"]
+volumes:
+  tapstate-080-installation:

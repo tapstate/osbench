@@ -37,7 +37,7 @@ function Race({ q }: { q: Question | null }) {
   const s = Math.min(S, D * p);
   return (
     <section className="panel sec" ref={ref}>
-      <h2>{t("One question, recorded: \"{q}\"", { q: t(q.text) })}</h2>
+      <h2>{t("One question, recorded: \"{q}\"", { q: t(q.title ?? q.text) })}</h2>
       <p className="sub">
         {t("Median tokens of {n} recorded runs with Claude Opus 5.5, both agents reading the same bank. Bars grow as each agent's context fills.", { n: q.recorded.runs ?? 0 })}
       </p>
@@ -56,39 +56,72 @@ function Race({ q }: { q: Question | null }) {
   );
 }
 
-function Diagram() {
+const SYSTEMS = ["Core banking", "Cards", "Lending", "Payments", "CRM", "Insurance"];
+
+/** One approach's own six source systems, drawn at the bottom of its diagram. */
+function Sources({ y }: { y: number }) {
   const t = useT();
   return (
-    <svg viewBox="0 0 960 250" role="img" aria-label={t("Six source systems feed both agents: one reads them directly, the other reads Tapstate's consolidated copy")} style={{ width: "100%", height: "auto" }}>
-      <defs>
-        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 0L10 5L0 10z" fill="var(--quiet)" />
-        </marker>
-      </defs>
-      <rect x="340" y="10" width="280" height="230" rx="10" fill="none" stroke="var(--line)" strokeWidth="1.25" />
-      <text x="480" y="34" textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--quiet)">{t("Six source systems")}</text>
-      {[["Core banking", 360, 50], ["Cards", 485, 50], ["Lending", 360, 110], ["Payments", 485, 110], ["CRM", 360, 170], ["Insurance", 485, 170]].map(
-        ([name, x, y]) => (
-          <g key={name as string}>
-            <rect x={x as number} y={y as number} width="115" height="44" rx="8" fill="var(--panel)" stroke="var(--line)" />
-            <text x={(x as number) + 57} y={(y as number) + 27} textAnchor="middle" fontSize="13" fill="var(--ink)">{t(name as string)}</text>
+    <g>
+      <rect x="40" y={y} width="340" height="200" rx="10" fill="none" stroke="var(--line)" strokeWidth="1.25" />
+      <text x="210" y={y + 26} textAnchor="middle" fontSize="14" fontWeight="600" fill="var(--quiet)">{t("Six source systems")}</text>
+      {SYSTEMS.map((name, i) => {
+        const x = 58 + (i % 2) * 157;
+        const yy = y + 42 + Math.floor(i / 2) * 52;
+        return (
+          <g key={name}>
+            <rect x={x} y={yy} width="147" height="42" rx="8" fill="var(--panel)" stroke="var(--line)" />
+            <text x={x + 73.5} y={yy + 26} textAnchor="middle" fontSize="14" fill="var(--ink)">{t(name)}</text>
           </g>
-        ),
-      )}
-      <rect x="20" y="95" width="250" height="64" rx="10" fill="var(--panel)" stroke="var(--direct)" strokeWidth="2" />
-      <text x="145" y="122" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--direct)">{t("Direct sources agent")}</text>
-      <text x="145" y="142" textAnchor="middle" fontSize="12.5" fill="var(--quiet)">{t("queries all six, matches keys itself")}</text>
-      <path d="M272 127H336" stroke="var(--direct)" strokeWidth="1.5" markerEnd="url(#a)" />
-      <rect x="690" y="40" width="250" height="64" rx="10" fill="var(--panel)" stroke="var(--state)" strokeWidth="2" />
-      <text x="815" y="67" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--state)">{t("Tapstate copy")}</text>
-      <text x="815" y="87" textAnchor="middle" fontSize="12.5" fill="var(--quiet)">{t("one record per customer, kept current")}</text>
-      <path d="M622 72H686" stroke="var(--quiet)" strokeWidth="1.5" markerEnd="url(#a)" />
-      <text x="654" y="64" textAnchor="middle" fontSize="11.5" fill="var(--quiet)">CDC</text>
-      <rect x="690" y="150" width="250" height="64" rx="10" fill="var(--panel)" stroke="var(--state)" strokeWidth="2" />
-      <text x="815" y="177" textAnchor="middle" fontSize="15" fontWeight="700" fill="var(--state)">{t("Tapstate agent")}</text>
-      <text x="815" y="197" textAnchor="middle" fontSize="12.5" fill="var(--quiet)">{t("queries one collection")}</text>
-      <path d="M815 148V108" stroke="var(--state)" strokeWidth="1.5" markerEnd="url(#a)" />
-    </svg>
+        );
+      })}
+    </g>
+  );
+}
+
+function Box({ y, color, title, sub }: { y: number; color: string; title: string; sub: string }) {
+  return (
+    <g>
+      <rect x="40" y={y} width="340" height="66" rx="10" fill="var(--panel)" stroke={color} strokeWidth="2" />
+      <text x="210" y={y + 28} textAnchor="middle" fontSize="16" fontWeight="700" fill={color}>{title}</text>
+      <text x="210" y={y + 49} textAnchor="middle" fontSize="13.5" fill="var(--quiet)">{sub}</text>
+    </g>
+  );
+}
+
+const Arrow = ({ id, color }: { id: string; color: string }) => (
+  <marker id={id} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M0 0L10 5L0 10z" fill={color} />
+  </marker>
+);
+
+/** Two diagrams side by side, one per approach, each with its own copy of the six source systems. */
+function Diagrams() {
+  const t = useT();
+  const SRC = 214;
+  return (
+    <div className="cmpgrid">
+      <figure className="cmp" style={{ borderTopColor: "var(--direct)" }}>
+        <svg viewBox="0 0 420 424" role="img" aria-label={t("The direct sources agent queries all six source systems itself and matches their keys")}>
+          <defs><Arrow id="ad" color="var(--direct)" /></defs>
+          <Box y={12} color="var(--direct)" title={t("Direct sources agent")} sub={t("queries all six, matches keys itself")} />
+          <path d={`M210 80V${SRC - 4}`} stroke="var(--direct)" strokeWidth="1.5" markerEnd="url(#ad)" />
+          <text x="222" y="150" fontSize="12.5" fill="var(--quiet)">{t("six schemas, six key formats")}</text>
+          <Sources y={SRC} />
+        </svg>
+      </figure>
+      <figure className="cmp" style={{ borderTopColor: "var(--state)" }}>
+        <svg viewBox="0 0 420 424" role="img" aria-label={t("AI agents query Tapstate, which keeps a consolidated state in sync with its six source systems by CDC")}>
+          <defs><Arrow id="as" color="var(--state)" /><Arrow id="aq" color="var(--quiet)" /></defs>
+          <Box y={12} color="var(--state)" title={t("AI Agents")} sub={t("queries one collection")} />
+          <path d="M210 80V106" stroke="var(--state)" strokeWidth="1.5" markerEnd="url(#as)" />
+          <Box y={110} color="var(--state)" title={t("Tapstate")} sub={t("Sync & consolidated state")} />
+          <path d={`M210 ${SRC - 2}V180`} stroke="var(--quiet)" strokeWidth="1.5" markerEnd="url(#aq)" />
+          <text x="222" y="201" fontSize="12.5" fill="var(--quiet)">CDC</text>
+          <Sources y={SRC} />
+        </svg>
+      </figure>
+    </div>
   );
 }
 
@@ -113,9 +146,9 @@ export default function Home() {
 
       <section className="sec">
         <h2>{t("What's being compared")}</h2>
-        <Diagram />
+        <Diagrams />
         <p className="quiet" style={{ fontSize: 13.5, margin: "6px 0 0" }}>
-          {t("Same model, same prompt, same tools. The only difference is the data each agent can reach. Both read the same snapshot of the bank, so their answers can be compared directly.")}
+          {t("Same model, same prompt, same tools. Each side has its own six source systems, loaded with the same snapshot of the bank, so their answers can be compared directly. The only difference is how each agent reaches that data: straight from the six systems, or through Tapstate's consolidated state.")}
         </p>
         <Link className="datacard" to="/data">
           <b>{t("See the data")}</b>
