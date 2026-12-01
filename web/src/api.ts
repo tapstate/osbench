@@ -42,6 +42,8 @@ export type Status = {
   comparable: boolean;
   replays: number;
   custom?: { enabled: boolean; max_chars: number; min_chars: number };
+  /** The e-mail gate: after `after` questions a visitor verifies an address to keep going. */
+  gate?: { enabled: boolean; after: number; used: number; verified: boolean; required: boolean };
 };
 
 export type ReplaySummary = {
