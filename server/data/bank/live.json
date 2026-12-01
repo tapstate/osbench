@@ -125,6 +125,7 @@
    ],
    "freshness": true,
    "text": "Current time: {now}. A card-fraud sweep: how many customers who hold at least one frozen card have had at least one debit transaction posted today to any of their accounts?",
+   "title": "How many customers with a frozen card have had money taken out of one of their accounts today?",
    "answer": null,
    "why": "Today's debits and card freezes decide it. A nightly copy holds no transactions from today, so it finds none.",
    "live": {
@@ -148,6 +149,7 @@
    ],
    "freshness": true,
    "text": "Current time: {now}. A repayment-risk sweep: among customers who have at least one loan and at least one savings account, how many would be left with less than S$5,000 across their savings accounts right now if one instalment on each of their loans, one premium on each of their insurance policies and one debit of each active mandate on their savings accounts were all taken from those accounts?",
+   "title": "Among customers with a loan and a savings account, how many would have less than S$5,000 left in savings if one round of their loan, insurance and automatic payments came out right now?",
    "answer": null,
    "why": "Balances move with every debit and credit today, and instalments, premiums and mandates change what is due. A nightly copy has last night's balances.",
    "live": {

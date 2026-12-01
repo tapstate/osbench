@@ -37,7 +37,7 @@ function Race({ q }: { q: Question | null }) {
   const s = Math.min(S, D * p);
   return (
     <section className="panel sec" ref={ref}>
-      <h2>{t("One question, recorded: \"{q}\"", { q: t(q.text) })}</h2>
+      <h2>{t("One question, recorded: \"{q}\"", { q: t(q.title ?? q.text) })}</h2>
       <p className="sub">
         {t("Median tokens of {n} recorded runs with Claude Opus 5.5, both agents reading the same bank. Bars grow as each agent's context fills.", { n: q.recorded.runs ?? 0 })}
       </p>
@@ -111,11 +111,11 @@ function Diagrams() {
         </svg>
       </figure>
       <figure className="cmp" style={{ borderTopColor: "var(--state)" }}>
-        <svg viewBox="0 0 420 424" role="img" aria-label={t("The Tapstate agent queries Tapstate's consolidated copy, which is kept current from its six source systems by CDC")}>
+        <svg viewBox="0 0 420 424" role="img" aria-label={t("AI agents query Tapstate, which keeps a consolidated state in sync with its six source systems by CDC")}>
           <defs><Arrow id="as" color="var(--state)" /><Arrow id="aq" color="var(--quiet)" /></defs>
-          <Box y={12} color="var(--state)" title={t("Tapstate agent")} sub={t("queries one collection")} />
+          <Box y={12} color="var(--state)" title={t("AI Agents")} sub={t("queries one collection")} />
           <path d="M210 80V106" stroke="var(--state)" strokeWidth="1.5" markerEnd="url(#as)" />
-          <Box y={110} color="var(--state)" title={t("Tapstate copy")} sub={t("one record per customer, kept current")} />
+          <Box y={110} color="var(--state)" title={t("Tapstate")} sub={t("Sync & consolidated state")} />
           <path d={`M210 ${SRC - 2}V180`} stroke="var(--quiet)" strokeWidth="1.5" markerEnd="url(#aq)" />
           <text x="222" y="201" fontSize="12.5" fill="var(--quiet)">CDC</text>
           <Sources y={SRC} />
@@ -148,7 +148,7 @@ export default function Home() {
         <h2>{t("What's being compared")}</h2>
         <Diagrams />
         <p className="quiet" style={{ fontSize: 13.5, margin: "6px 0 0" }}>
-          {t("Same model, same prompt, same tools. Each side has its own six source systems, loaded with the same snapshot of the bank, so their answers can be compared directly. The only difference is how each agent reaches that data: straight from the six systems, or through Tapstate's consolidated copy.")}
+          {t("Same model, same prompt, same tools. Each side has its own six source systems, loaded with the same snapshot of the bank, so their answers can be compared directly. The only difference is how each agent reaches that data: straight from the six systems, or through Tapstate's consolidated state.")}
         </p>
         <Link className="datacard" to="/data">
           <b>{t("See the data")}</b>
