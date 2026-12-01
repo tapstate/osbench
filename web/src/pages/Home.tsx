@@ -111,11 +111,11 @@ function Diagrams() {
         </svg>
       </figure>
       <figure className="cmp" style={{ borderTopColor: "var(--state)" }}>
-        <svg viewBox="0 0 420 424" role="img" aria-label={t("The Tapstate agent queries Tapstate's consolidated copy, which is kept current from its six source systems by CDC")}>
+        <svg viewBox="0 0 420 424" role="img" aria-label={t("AI agents query Tapstate, which keeps a consolidated state in sync with its six source systems by CDC")}>
           <defs><Arrow id="as" color="var(--state)" /><Arrow id="aq" color="var(--quiet)" /></defs>
-          <Box y={12} color="var(--state)" title={t("Tapstate agent")} sub={t("queries one collection")} />
+          <Box y={12} color="var(--state)" title={t("AI Agents")} sub={t("queries one collection")} />
           <path d="M210 80V106" stroke="var(--state)" strokeWidth="1.5" markerEnd="url(#as)" />
-          <Box y={110} color="var(--state)" title={t("Tapstate copy")} sub={t("one record per customer, kept current")} />
+          <Box y={110} color="var(--state)" title={t("Tapstate")} sub={t("Sync & consolidated state")} />
           <path d={`M210 ${SRC - 2}V180`} stroke="var(--quiet)" strokeWidth="1.5" markerEnd="url(#aq)" />
           <text x="222" y="201" fontSize="12.5" fill="var(--quiet)">CDC</text>
           <Sources y={SRC} />
