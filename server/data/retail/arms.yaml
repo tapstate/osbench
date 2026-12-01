@@ -1,0 +1,40 @@
+# The agents of the retail demo (docs/retail/DESIGN.md); a run compares two of them (`pair` unless the
+# visitor picks others). Connection settings come from the environment; ${VAR:-default} is expanded when
+# the file is loaded.
+#
+# All three read the same live data. The change generator writes into retailsrc, one Postgres database
+# with one schema per source system, and Tapstate captures its changes from there:
+#   direct     retailsrc itself; each system connects as its own role that reaches only its own schema
+#              (deploy/retailsrc-roles.sql), so the six systems stay separate, each with its own key formats
+#   tapstate   Tapstate's view: one document per customer, plus the points ledger, receipts, stock and
+#              transfers as their own collections, kept current from retailsrc by change capture
+#   warehouse  a copy of that view made once a night at 00:00 site time
+domain: retail
+pair: [direct, tapstate]
+freshness_arms: [direct, warehouse, tapstate]
+arms:
+  direct:
+    label: Direct sources
+    reads: The six source systems, each with its own key formats
+    description_file: descriptions/direct.txt
+    databases:
+      oms:       {type: postgres, dsn: "${OSB_RETAILSRC_URL:-postgresql://127.0.0.1:55432/retailsrc}", user: osb_oms,       password: "${OSB_RETAILSRC_PASSWORD:-}", schema: oms}
+      pos:       {type: postgres, dsn: "${OSB_RETAILSRC_URL:-postgresql://127.0.0.1:55432/retailsrc}", user: osb_pos,       password: "${OSB_RETAILSRC_PASSWORD:-}", schema: pos}
+      inventory: {type: postgres, dsn: "${OSB_RETAILSRC_URL:-postgresql://127.0.0.1:55432/retailsrc}", user: osb_inventory, password: "${OSB_RETAILSRC_PASSWORD:-}", schema: inventory}
+      loyalty:   {type: postgres, dsn: "${OSB_RETAILSRC_URL:-postgresql://127.0.0.1:55432/retailsrc}", user: osb_loyalty,   password: "${OSB_RETAILSRC_PASSWORD:-}", schema: loyalty}
+      returns:   {type: postgres, dsn: "${OSB_RETAILSRC_URL:-postgresql://127.0.0.1:55432/retailsrc}", user: osb_returns,   password: "${OSB_RETAILSRC_PASSWORD:-}", schema: returns}
+      service:   {type: postgres, dsn: "${OSB_RETAILSRC_URL:-postgresql://127.0.0.1:55432/retailsrc}", user: osb_service,   password: "${OSB_RETAILSRC_PASSWORD:-}", schema: service}
+  tapstate:
+    label: Tapstate
+    reads: One document per customer, kept current by change capture
+    description_file: descriptions/tapstate.txt
+    databases:
+      retail_state: {type: mongo, uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: views,
+                     collection_alias: {customer: retail_customer, points_ledger: retail_points_ledger, receipts: retail_receipts,
+                                        stock: retail_stock, transfers: retail_transfers}}
+  warehouse:
+    label: Nightly warehouse
+    reads: The same documents, copied once a night at 00:00
+    description_file: descriptions/warehouse.txt
+    databases:
+      retail_warehouse: {type: mongo, uri: "${OSB_MONGO_URI:-mongodb://127.0.0.1:27017/?directConnection=true}", db: retail_warehouse}

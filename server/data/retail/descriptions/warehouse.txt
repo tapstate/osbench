@@ -1,0 +1,32 @@
+You are working with one database, retail_warehouse, stored in MongoDB. Amounts are in Singapore dollars (SGD).
+
+retail_warehouse holds the consolidated state of Larkmoor, a home and apparel retailer in Singapore (12 stores, a distribution centre and a web shop), loaded once a night, at 00:00 Singapore time (SGT), from its web order management, point of sale, inventory, loyalty, returns and customer service systems. It does not include changes made in those systems since the last load. The `_meta` collection records when the last load ran.
+
+Guarantees:
+- Keys are canonical everywhere: customers CUS-7F3A21C9, orders W1004821, SKUs LM-103084-NVY-S (style, colour, size), locations S001 to S012 for stores and DC1 for the distribution centre, transfers TR-055026, returns RMA-77390.
+- One `customer` document per customer, identified by `customer_id` (also its `_id`). Every order, return and service case of the customer is embedded in that document, and in no other.
+- A return's origin is resolved: `order_no` for a web order, `receipt_id` for a store purchase. A store purchase belongs to a customer only if their loyalty card was scanned at the till.
+- An order line waiting for stock carries the transfer it waits on, with that transfer's current status and ETA.
+- Customer names, phone numbers and e-mail addresses are not unique.
+- Times are Singapore time as 'YYYY-MM-DD HH:MM' strings; dates are 'YYYY-MM-DD'.
+
+Collections in retail_warehouse:
+- customer: one document per customer
+  Fields: _id, customer_id
+  - profile: object with fields name, email, phone, home_store
+  - loyalty: object, or null for customers who are not members
+    Fields: member_no, card_number, tier (Member, Silver, Gold), joined, points_balance
+    - points_expiring: array; fields kind, expires_on, points (points per kind and expiry date)
+  - orders: array of web orders
+    Fields: order_no, placed_at, fulfilment (ship or pickup), pickup_store
+    - lines: array; fields line_no, sku, ean, description, qty, unit_price, status (picking, in_transit, delivered, awaiting_stock, ready_for_pickup, cancelled), status_since, fulfil_from, carrier, tracking_no
+      - awaiting_transfer: object with fields transfer_id, status, eta; null unless the line waits on a transfer
+  - returns: array; fields rma_id, origin (web or store), order_no, receipt_id, sku, ean, qty, opened_at, received_at, status (label_issued, in_transit, received, refund_pending, refunded, rejected), refund_amount, refunded_at
+  - cases: array of customer service cases; fields case_no, category, status (open, pending_customer, closed), priority, opened_at, closed_at, order_no or rma_id (what the case is about)
+  - receipts: array of the ids of the customer's store receipts
+- points_ledger: one document per points movement; fields _id, entry_id, customer_id, member_no, posted_at, kind (opening, earn, redeem, bonus), points, source_ref, expires_on
+- receipts: one document per store receipt; fields _id, receipt_id, customer_id (null if no card was scanned), store, sold_at, total
+  - lines: array; fields line_no, sku, ean, qty, unit_price
+- stock: one document per location and SKU; fields _id, location, sku, ean, description, on_hand
+- transfers: one document per stock transfer; fields _id, transfer_id, from_location, to_location, sku, ean, description, qty, status (scheduled, in_transit, delayed, received), shipped_at, eta, received_at
+  - waiting: array of the order lines waiting on it; fields customer_id, order_no, line_no

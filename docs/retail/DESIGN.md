@@ -1,10 +1,10 @@
 # Retail dataset: design for review
 
-Status: proposed, 2026-11-29; revised the same day for the Singapore edition and the `retailsrc` layout now on main. Nothing is built yet beyond a prototype generator that checks the draft answers ([`prototype_generator.py`](prototype_generator.py)).
+Status: approved 2026-12-01 with the defaults (apparel chain, 1,500 customers, question 9 kept as a near-tie) and built: the generator is `server/osbench/domains/retail.py`, the questions are in `server/data/retail/`. The Tapstate pipelines in `server/data/retail/tapstate/` are written but not yet applied to a Tapstate instance (see "Build status" at the end).
 
 ## Summary
 
-The second industry is an omnichannel retailer in Singapore: a fictional home and apparel chain, "Larkmoor", with 12 stores across the island (Orchard, Tampines, Jurong East and others), a distribution centre and a web shop, on a busy sale day. Amounts are in SGD. Its data sits in six source systems, each writing customer, product and location keys its own way, the same shape as the bank dataset. The data is fully synthetic, made by a seeded generator in this repo under Apache 2.0, and the page labels it "synthetic data". The prototype's baseline is 2026-11-27 14:00 SGT; the build regenerates the baseline for each business date, so the site's clock is the domain clock.
+The second industry is an omnichannel retailer in Singapore: a fictional home and apparel chain, "Larkmoor", with 12 stores across the island (Orchard, Tampines, Jurong East and others), a distribution centre and a web shop, on a busy sale day. Amounts are in SGD. Its data sits in six source systems, each writing customer, product and location keys its own way, the same shape as the bank dataset. The data is fully synthetic, made by a seeded generator in this repo under Apache 2.0, and the page labels it "synthetic data". The baseline is the state at 00:00 SGT of each business date, regenerated every night, so the site's clock is the domain clock.
 
 The questions are the ones a customer service desk or a store team asks during a busy trading day: where is this customer's order, what refunds are they still owed, which customers wait on a delayed transfer. Every answer depends on state that moves through the day (line statuses, stock, transfers, refunds, open cases, points), so none of them can be served by a warehouse refreshed overnight.
 
@@ -53,26 +53,26 @@ One seeded Python generator builds a canonical model first, then writes each sou
 - **Live events** (sale-day rates, proposed): store sales with stock decrements about 1 per second; new web orders about 1 per 10 seconds; line status changes (picked, shipped, delivered, ready for pickup) about 1 per 5 seconds; transfers changing status, including delays, a few per hour; returns advancing and refunds paid about 1 per minute; cases opened and closed about 1 per minute; points posted with every sale.
 - **Nightly reset** regenerates the baseline for the new business date (same seed, dates shifted), so "today" stays the site's date. The hospitality dataset needs the same reset, and it will be one shared script.
 
-The prototype writes the six schemas as six SQLite files to keep it short; the build writes them as schemas of `retailsrc`, and its checking SQL becomes the questions' `live.json`.
+The generator writes the six schemas of `retailsrc` in one transaction (rows deleted and inserted, so change capture sees ordinary changes). Its question SQL is each question's `live.json` entry.
 
-## Draft questions
+## Questions
 
-Answers below are from the prototype at its seed, and each one is computed twice: once from the canonical model in Python, and once with SQL over the six split sources only, joining keys the way the direct agent has to. The prototype stops if the two disagree. That SQL becomes each question's `live.json` entry, so the live checker on main computes the expected answer at run time with no new code. Answers use the checker's existing kinds (`count`, `money`, `ids`, `labeled`, `text`, `all`). The customers named in single-customer questions go on `live.json`'s `protected_customers` list, as for bank.
+Answers below are as of 00:00 on 2026-12-01, the published baseline. Each one is computed twice: once from the canonical model in Python, and once with SQL over the six split sources only, joining keys the way the direct agent has to. `tests/test_retail.py` checks that the two agree on Postgres, on the published date and on another one. That SQL becomes each question's `live.json` entry, so the live checker on main computes the expected answer at run time with no new code. Answers use the checker's existing kinds (`count`, `money`, `ids`, `labeled`, `text`, `all`). The customers named in single-customer questions go on `live.json`'s `protected_customers` list, as for bank.
 
 | # | Group | Question | Systems | Answer at seed |
 | --- | --- | --- | --- | --- |
-| 1 | One system | How many web orders have at least one line that is awaiting stock right now? | OMS | 441 |
+| 1 | One system | How many web orders have at least one line that is awaiting stock right now? | OMS | 455 |
 | 2 | One system | How many stock transfers are delayed right now, and how many units do they carry in total? | WMS | 27 transfers, 527 units |
-| 3 | One customer | Customer CUS-0FCF929F is asking where their things are. List their web orders that are not yet complete, and for every line waiting for stock give the SKU and the date the stock is expected. | OMS, WMS | W1004008, W1004014; LM-103084-NVY-S due 2026-11-30, LM-103445-NVY-OS due 2026-11-29 |
-| 4 | One customer | Customer CUS-1A103504 wants to know about their refunds. List their returns not yet refunded or rejected, from web orders and store purchases, and the total still to be refunded. | Returns, OMS, POS, Loyalty | RMA-77390, RMA-78559; S$77.98 |
-| 5 | One customer | Give the service desk a snapshot of customer CUS-046C107B: how many web orders are still open, how many returns are in progress, and their loyalty tier and points balance. | OMS, Returns, POS, Loyalty | 2 open orders, 1 return, Silver, 1,235 points |
-| 6 | One customer | Customer CUS-5E43FE1E has an open where-is-my-order case. For the order it is about, give the tracking numbers of the parts already shipped and the expected date of any part still waiting for stock. | Service, OMS, WMS | W1004166: tracking SG2D80B78B91; rest due 2026-11-30 |
-| 7 | Many customers | How many Gold-tier loyalty members have a web order line waiting for stock right now? | Loyalty, OMS | 117 |
-| 8 | Many customers | Transfer TR-055026 is delayed. Which customers have an order line waiting on it, and how many of them are Gold-tier? | WMS, OMS, Loyalty | 9 customers (listed), 2 Gold |
-| 9 | Many customers | Store S004 wants to call customers whose pickup orders have been ready for more than 3 days and who also have an open service case. List those order numbers. | OMS, Service | W1004374, W1006386, W1009479 |
-| 10 | Many customers | Refunds still pending more than 5 days after we received the return: how many customers are affected, how many are Gold-tier, and what is the total owed? | Returns, OMS, POS, Loyalty | 75 customers, 32 Gold, S$9,000.99 |
-| 11 | Many customers | Customer care wants to extend bonus points expiring in the next 3 days for members who still have a web order on its way or waiting for stock. How many members, and how many points in total? | Loyalty, OMS | 26 members, 5,300 points |
-| 12 | Many customers | Which web orders have a line being picked at store S007 that the store has none of on hand right now? List them so they can be reallocated. | OMS, WMS | 9 orders (listed) |
+| 3 | One customer | Customer CUS-F38F13E7 is asking where their things are. List their web orders that are not yet complete, and for every line waiting for stock give the SKU and the date the stock is expected. | OMS, WMS | W1004168, W1004173; LM-103216-RST-M and LM-103080-BLK-S both due 2026-12-02 |
+| 4 | One customer | Customer CUS-8434C000 wants to know about their refunds. List their returns not yet refunded or rejected, from web orders and store purchases, and the total still to be refunded. | Returns, OMS, POS, Loyalty | RMA-77243, RMA-78567; S$141.97 |
+| 5 | One customer | Give the service desk a snapshot of customer CUS-0069F15C: how many web orders are still open, how many returns are in progress, and their loyalty tier and points balance. | OMS, Returns, POS, Loyalty | 1 open order, 2 returns, Silver, 1,536 points |
+| 6 | One customer | Customer CUS-9B5F3F40 has an open where-is-my-order case. For the order it is about, give the tracking numbers of the parts already shipped and the expected date of any part still waiting for stock. | Service, OMS, WMS | W1004194: tracking SG76CDEFE4F4; rest due 2026-12-07 |
+| 7 | Many customers | How many Gold-tier loyalty members have a web order line waiting for stock right now? | Loyalty, OMS | 112 |
+| 8 | Many customers | Transfer TR-055026 is delayed. Which customers have an order line waiting on it, and how many of them are Gold-tier? | WMS, OMS, Loyalty | 9 customers (listed), 3 Gold |
+| 9 | Many customers | Store S004 (Woodlands) wants to call customers whose pickup orders have been ready for more than 3 days and who also have an open service case. List those order numbers. | OMS, Service | W1007159, W1007822, W1009022, W1009315 |
+| 10 | Many customers | Refunds still pending more than 5 days after we received the return: how many customers are affected, how many are Gold-tier, and what is the total owed? | Returns, OMS, POS, Loyalty | 64 customers, 24 Gold, S$6,395.19 |
+| 11 | Many customers | Customer care wants to extend bonus points expiring in the next 3 days for members who still have a web order on its way or waiting for stock. How many members, and how many points in total? | Loyalty, OMS | 24 members, 4,200 points |
+| 12 | Many customers | Which web orders have a line being picked at store S010 (Toa Payoh) that the store has none of on hand right now? List them so they can be reallocated. | OMS, WMS | W1004313, W1007209, W1007926, W1011021, W1012022 |
 
 Against Paul's criteria:
 
@@ -104,18 +104,16 @@ Retail plugs in the way bank does on main, and the hospitality design (PR #26) u
 - `retailsrc` in Postgres with six schemas, and `deploy/retailsrc-roles.sql` modelled on the bank roles.
 - A generator module per domain, with the same entry points for the baseline, the live events and the nightly reset.
 
-Two small shared additions, proposed with the hospitality thread: `%(now)s` next to `%(today)s` in live SQL (questions 9, 10 and 12 compare against the current time), and the nightly reset that regenerates the baseline for the new business date. One thread adds each and the other reuses it. Neither touches the web app's UI.
+Two small shared additions, agreed with the hospitality thread, are in this build: `%(now)s` next to `%(today)s` in live SQL (`server/osbench/live.py`), and the per-date baseline in the nightly job (`scripts/generate.py`, `scripts/reset_domain.py`), driven by each domain module's `baseline(conn, business_date, seed)`. Neither touches the web app's UI.
 
-## Build plan, after this is approved
+## Build status
 
-1. Generator module for retail, writing the `retailsrc` schemas, with the shared nightly reset.
-2. `arms.yaml`, the three descriptions, `questions.json` and `live.json`; tests that the Python and SQL answers agree at the seed.
-3. Tapstate view builder for the five collections and a verifier that checks it field for field against the sources.
-4. Live event stream on the same rules.
-5. Recorded runs on Bedrock to fill each question's `recorded` block, then the launch list.
+Built on branch `claude/retail-build`:
 
-## Open points for Paul
+- **Generator** (`server/osbench/domains/retail.py`): the model, the `retailsrc` baseline for any business date, the live events with the rules above (rates per hour: sales 240, web orders 25, line moves 80, transfers 6, returns 12, cases 12), and the documents Tapstate's view must hold (`reference_view`). Over a simulated day the many-customer answers move while the single-customer ones and transfer TR-055026 stay fixed.
+- **Questions** (`server/data/retail/questions.json`, `live.json`), written by `server/scripts/build_retail_questions.py`. The questions that depend on the clock start with "Current time: {now}." and use the new `%(now)s` in live SQL.
+- **Agents** (`arms.yaml`, three descriptions, `catalog.yaml`): direct sources, Tapstate and the nightly warehouse. `deploy/retailsrc-roles.sql` gives each system its own read-only role.
+- **Service**: `OSB_DOMAIN=retail` switches the server and the generator service (`scripts/generate.py`). At 00:00 the generator writes the new date's baseline, waits for Tapstate's view to match, and copies the view into `retail_warehouse`. `scripts/reset_domain.py --domain retail` writes a baseline by hand.
+- **Tapstate**: six source files and five pipelines in `server/data/retail/tapstate/`, modelled on the bank pipeline. They have not been applied to a Tapstate instance yet. After applying them on the demo host, `scripts/check_view.py --domain retail` compares the view with `reference_view` field by field. The joins that rebuild a key with `CONCAT` and `LPAD` (SKU from the item master, transfer number to `TR-…`) are the steps most likely to need changes for Tapstate's SQL dialect.
 
-- The retailer: a fictional Singapore home and apparel chain on a sale day. A grocery or electronics chain would also work.
-- Size: 1,500 customers as prototyped, or larger to widen the many-customer gap.
-- Whether question 9's expected small gap is welcome as a near-tie example, or should be swapped for a harder one.
+Still to do: apply the pipelines on the demo host and fix what the verifier finds, then record runs on Bedrock to fill each question's `recorded` block.

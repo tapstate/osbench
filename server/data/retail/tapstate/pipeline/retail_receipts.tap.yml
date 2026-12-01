@@ -1,0 +1,71 @@
+version: tapstate/v1
+kind: pipeline
+id: retail_receipts
+# Till receipts as their own collection (views.retail_receipts), with the customer resolved through the
+# loyalty card when one was scanned, the store as S014 and each line's SKU. Draft, not yet applied.
+source: [ src_retail_pos, src_retail_loyalty, src_retail_inventory ]
+settings: { read_mode: snapshot_and_cdc }
+transforms:
+  - id: j_receipts
+    type: join
+    from: { r: receipts, m: members }
+    engine: builtin
+    sql: |
+      SELECT r.receipt_id AS receipt_id, m.ecom_ref AS ecom_ref, r.store_no AS store_no, r.sold_at AS sold_at, r.total AS total
+      FROM r LEFT JOIN m ON r.loyalty_card = m.card_number
+  - id: t_receipts
+    from: [ j_receipts ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r == null) return;
+        r.customer_id = r.ecom_ref == null ? null : 'CUS-' + String(r.ecom_ref).toUpperCase(); delete r.ecom_ref;
+        var n = Number(r.store_no); r.store = 'S' + (n < 10 ? '00' : n < 100 ? '0' : '') + n; delete r.store_no;
+        r.total = Number(r.total);
+      }
+  - id: j_lines
+    type: join
+    from: { l: receipt_lines, i: items }
+    engine: builtin
+    sql: |
+      SELECT l.receipt_id AS receipt_id, l.line_no AS line_no,
+             CONCAT('LM-', CAST(i.style_no AS VARCHAR), '-', i.colour, '-', i."size") AS sku, l.ean AS ean,
+             l.qty AS qty, l.unit_price AS unit_price
+      FROM l LEFT JOIN i ON l.ean = i.ean
+  - id: t_lines
+    from: [ j_lines ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) { if (r != null) { r.line_no = Number(r.line_no); r.qty = Number(r.qty); r.unit_price = Number(r.unit_price); } }
+  - id: assemble
+    type: nest
+    from: { rc: t_receipts, ln: t_lines }
+    root:
+      from: rc
+      key: [ receipt_id ]
+      embed:
+        - { from: ln, on: { receipt_id: receipt_id }, as: array, path: lines, arrayKey: [ line_no ] }
+  - id: shape
+    from: [ assemble ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        var r = record.after;
+        if (r == null) return record;
+        record.after = { receipt_id: r.receipt_id, customer_id: r.customer_id, store: r.store, sold_at: r.sold_at,
+                         total: r.total,
+                         lines: (r.lines || []).slice().sort(function (a, b) { return a.line_no - b.line_no; })
+                           .map(function (l) { return { line_no: l.line_no, sku: l.sku, ean: l.ean, qty: l.qty, unit_price: l.unit_price }; }) };
+        return record;
+      }
+view: { id: retail_receipts, from: shape, primary_key: receipt_id }

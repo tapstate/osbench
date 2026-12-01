@@ -1,0 +1,7 @@
+version: tapstate/v1
+kind: source
+id: src_retail_loyalty
+connector: postgres
+config: { host: postgres, port: 5432, database: retailsrc, schema: loyalty, user: postgres, password: secret }
+mode: cdc
+tables: [ members, points_ledger ]
