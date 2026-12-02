@@ -16,11 +16,16 @@ Specs (see questions.py):
 Version 2 (2026-10-09, after the Opus pilot): an id list no longer fails an answer for mentioning
 a non-qualifying id (agents name them to say they are excluded), and a label's value may follow
 other numbers on the same line (table rows such as "| HNI | 80 | 279,643,333.35 |").
+
+Version 3 (2026-12-01, OSBench): WINDOW grows from 80 to 200 characters. A list item such as
+"CARD35862 - CREDIT card (MASTERCARD), status: frozen, credit limit SGD 15,000.00, linked account:
+SB7029842045" puts the value about 100 characters after its label; the end of the line and the
+next label still bound the window as before.
 """
 import re
 
 NUMBER = re.compile(r"(?<![\w])\d[\d,]*(?:\.\d+)?(?![\w])")   # not inside an id such as CARD60216
-WINDOW = 80
+WINDOW = 200
 
 
 def numbers(text):
