@@ -325,6 +325,7 @@
  "To answer a question about one customer, the direct agent first has to work out how each system names that customer.": "要回答关于某一位客户的问题，直连智能体首先得弄清楚每个系统是如何标识这位客户的。",
  "These are real keys from the data, for {who}.": "这些是 {who} 在数据中的真实键。",
  "These are real keys from the data.": "这些是数据中的真实键。",
+ "Systems": "系统列表",
  "System": "系统",
  "Where the customer is": "客户在哪里",
  "How it is written": "写法",
