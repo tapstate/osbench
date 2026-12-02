@@ -7,7 +7,9 @@ expected answer computed from banksrc instead:
   {"answer": ["count", "$n"], "sql": {"n": "SELECT count(*) FROM cards.cards WHERE ..."}}
 
 Each query returns one value, put in place of its "$name". Queries may use %(today)s, the site's
-date (ISO text, as banksrc stores dates), and must write a literal % as %%.
+date (ISO text, as banksrc stores dates), and %(now)s, the site's time as 'YYYY-MM-DD HH:MM' text
+(as retailsrc stores timestamps), and must write a literal % as %%. A query that returns a list
+(array_agg) fills an "ids" answer; aggregate it with coalesce(..., '{}') so no rows give [].
 
 A run's answer counts as correct if it matches the expected answer at any moment of the run: the
 checker computes it at the start, every POLL_S seconds while the agents work, and at the end, and
@@ -114,7 +116,7 @@ class Oracle:
                 conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 values = {}
                 for name, sql in live["sql"].items():
-                    row = conn.execute(sql, {"today": at.date().isoformat()}).fetchone()
+                    row = conn.execute(sql, {"today": at.date().isoformat(), "now": at.strftime("%Y-%m-%d %H:%M")}).fetchone()
                     values[name] = row[0] if row else None
             return fill(live["answer"], values)
         finally:

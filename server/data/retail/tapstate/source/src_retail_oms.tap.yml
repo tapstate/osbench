@@ -1,0 +1,7 @@
+version: tapstate/v1
+kind: source
+id: src_retail_oms
+connector: postgres
+config: { host: postgres, port: 5432, database: retailsrc, schema: oms, user: postgres, password: secret }
+mode: cdc
+tables: [ customers, orders, order_lines ]

@@ -1,0 +1,31 @@
+version: tapstate/v1
+kind: pipeline
+id: retail_points_ledger
+# The loyalty points ledger as its own collection (views.retail_points_ledger), one document per entry,
+# with the member's customer resolved. Draft, not yet applied (see retail_customer_state.tap.yml).
+source: [ src_retail_loyalty ]
+settings: { read_mode: snapshot_and_cdc }
+transforms:
+  - id: resolve
+    type: join
+    from: { p: points_ledger, m: members }
+    engine: builtin
+    sql: |
+      SELECT p.entry_id AS entry_id, m.ecom_ref AS ecom_ref, p.member_no AS member_no, p.posted_at AS posted_at,
+             p.kind AS kind, p.points AS points, p.source_ref AS source_ref, p.expires_on AS expires_on
+      FROM p JOIN m ON p.member_no = m.member_no
+  - id: shape
+    from: [ resolve ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r == null) return;
+        r.customer_id = 'CUS-' + String(r.ecom_ref).toUpperCase(); delete r.ecom_ref;
+        r.entry_id = Number(r.entry_id); r.points = Number(r.points);
+      }
+view: { id: retail_points_ledger, from: shape, primary_key: entry_id }

@@ -1,0 +1,32 @@
+version: tapstate/v1
+kind: pipeline
+id: retail_stock
+# Stock per location and SKU (views.retail_stock), with the inventory system's location codes ('0014',
+# DC '9001') mapped to S014 / DC1 and the EAN to its SKU. Draft, not yet applied.
+source: [ src_retail_inventory ]
+settings: { read_mode: snapshot_and_cdc }
+transforms:
+  - id: resolve
+    type: join
+    from: { s: stock, i: items }
+    engine: builtin
+    sql: |
+      SELECT s.location AS location_code, s.ean AS ean, i.description AS description, s.on_hand AS on_hand,
+             CONCAT('LM-', CAST(i.style_no AS VARCHAR), '-', i.colour, '-', i."size") AS sku
+      FROM s JOIN i ON s.ean = i.ean
+  - id: shape
+    from: [ resolve ]
+    type: js
+    script: |
+      function loc(code) { var n = parseInt(code, 10); return n === 9001 ? 'DC1' : 'S' + (n < 10 ? '00' : n < 100 ? '0' : '') + n; }
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r == null) return;
+        r.location = loc(r.location_code); delete r.location_code;
+        r.stock_id = r.location + '/' + r.sku; r.on_hand = Number(r.on_hand);
+      }
+view: { id: retail_stock, from: shape, primary_key: stock_id }

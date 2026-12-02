@@ -1,0 +1,7 @@
+version: tapstate/v1
+kind: source
+id: src_retail_inventory
+connector: postgres
+config: { host: postgres, port: 5432, database: retailsrc, schema: inventory, user: postgres, password: secret }
+mode: cdc
+tables: [ locations, items, stock, transfers ]
