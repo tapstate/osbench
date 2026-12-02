@@ -324,3 +324,44 @@ details.explain[open] summary{margin-bottom:8px}
 .cta-btn:hover{border-color:var(--quiet)}.cta-btn.primary{background:var(--state);border-color:var(--state);color:var(--bg)}.cta-btn.primary:hover{opacity:.9}
 @media (max-width:1240px){.ctaband{margin-left:24px;margin-right:24px}}
 @media (max-width:820px){.ctaband{margin-left:16px;margin-right:16px;padding:18px 16px}.cta-btns{width:100%}.cta-btn{flex:1 1 auto;justify-content:center}}
+
+/* The data page: system icons, and the system list beside the selected system's card */
+.sysicon{display:block;flex:none}
+.dicon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:34px;height:34px;border-radius:9px;background:var(--code);color:var(--ink);align-self:center}
+.dicon.sm{width:26px;height:26px;border-radius:7px}
+.dicon.state{background:var(--state-tint);color:var(--state)}
+.dsysname{display:inline-flex;align-items:center;gap:9px}
+.dsyshead .dicon{align-self:center}
+.dbrowse{display:grid;grid-template-columns:220px minmax(0,1fr);gap:18px;align-items:start;margin-top:14px}
+.dsyslist{display:flex;flex-direction:column;gap:4px;position:sticky;top:12px}
+.dsys{display:flex;align-items:center;gap:11px;text-align:left;border:1px solid transparent;background:none;color:var(--ink);border-radius:10px;padding:7px 10px 7px 7px;cursor:pointer;font-size:14px;width:100%}
+.dsys:hover{background:var(--code)}
+.dsys[aria-selected="true"]{background:var(--panel);border-color:var(--line);box-shadow:inset 3px 0 0 var(--ink);font-weight:600}
+.dsys[aria-selected="true"] .dicon{background:var(--ink);color:var(--bg)}
+.dsys.state{margin-top:8px;position:relative}
+.dsys.state::before{content:"";position:absolute;left:8px;right:8px;top:-7px;border-top:1px dashed var(--line)}
+.dsys.state[aria-selected="true"]{box-shadow:inset 3px 0 0 var(--state)}
+.dsys.state[aria-selected="true"] .dicon{background:var(--state);color:var(--bg)}
+.dsystext{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.dsystext small{color:var(--quiet);font-size:11.5px;font-weight:400}
+.dsys:focus-visible{outline:2px solid var(--state);outline-offset:2px}
+.dsyscard{border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-width:0;background:var(--bg)}
+.dsyscard.state{border-color:var(--state)}
+.dsyscard .dstatehead{border-left:0;padding-left:0}
+.dsyscard .dsysgrid{grid-template-columns:minmax(0,1fr);gap:12px}
+.dsyscard .dtlist{flex-direction:row;flex-wrap:wrap;gap:6px}
+.dsyscard .dtbl{border-color:var(--line);border-radius:999px;padding:5px 12px;gap:7px}
+.dsyscard .dtbl[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dsyscard .dtbl[aria-selected="true"] small{color:var(--bg);opacity:.75}
+@media (max-width:820px){
+  .dbrowse{grid-template-columns:minmax(0,1fr);gap:12px}
+  .dsyslist{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding-bottom:4px;scrollbar-width:thin}
+  .dsys{width:auto;flex:none;flex-direction:column;gap:5px;padding:8px 10px;min-width:82px;font-size:12.5px;text-align:center;border-color:var(--line)}
+  .dsys[aria-selected="true"]{box-shadow:inset 0 -3px 0 var(--ink)}
+  .dsys.state[aria-selected="true"]{box-shadow:inset 0 -3px 0 var(--state)}
+  .dsys.state{margin-top:0}
+  .dsys.state::before{display:none}
+  .dsystext{align-items:center}
+  .dsystext small{display:none}
+  .dsyscard{padding:12px}
+}

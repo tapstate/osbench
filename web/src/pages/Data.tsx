@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { api, Catalog, CatalogSystem, CatalogTable, fmt } from "../api";
 import { useT } from "../i18n";
+import SystemIcon from "../SystemIcon";
 
 // The data page: how each source system writes the customer key, then each system's tables with
 // their columns, row counts and a few sample rows, and the consolidated Tapstate document.
@@ -77,6 +78,7 @@ function SystemView({ sys }: { sys: CatalogSystem }) {
   return (
     <>
       <div className="dsyshead">
+        <span className="dicon"><SystemIcon id={sys.id} size={22} /></span>
         <h2>{tr(sys.label)}</h2>
         <span className="eng">{sys.engine}</span>
         {sys.about && <span className="quiet">{tr(sys.about)}</span>}
@@ -149,6 +151,7 @@ function StateView({ cat }: { cat: Catalog }) {
     <>
       <div className="dstatehead">
         <div className="dsyshead">
+          <span className="dicon state"><SystemIcon id="state" size={22} /></span>
           <h2>{tr(st.label)}</h2>
           {st.engine && <span className="eng">{st.engine}</span>}
           {st.rows != null && <span className="quiet">{tr("{n} documents, one per customer", { n: fmt(st.rows) })}</span>}
@@ -193,6 +196,27 @@ export default function Data() {
   }, [cat]);
   const cur = tabs.find((x) => x.id === tab)?.id ?? tabs[0]?.id;
   const sys = cat?.systems.find((s) => s.id === cur);
+  // Arrow keys move along the system list, as in any tab list.
+  const onListKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const i = tabs.findIndex((x) => x.id === cur);
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    const n = step != null ? (i + step + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    const id = tabs[n].id;
+    setTab(id);
+    saveTab(id);
+    document.getElementById("dsys-" + id)?.focus();
+  };
+  // On a phone the list is a row that scrolls sideways: keep the chosen system in view.
+  useEffect(() => {
+    const el = cur ? document.getElementById("dsys-" + cur) : null;
+    const row = el?.parentElement;
+    if (!el || !row || row.scrollWidth <= row.clientWidth) return;
+    const left = el.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + el.offsetWidth > row.scrollLeft + row.clientWidth)
+      row.scrollLeft = left - (row.clientWidth - el.offsetWidth) / 2;
+  }, [cur]);
   const who = cat?.featured?.name ? `${cat.featured.name} (${cat.featured.customer_id})` : cat?.featured?.customer_id;
 
   return (
@@ -222,7 +246,7 @@ export default function Data() {
               <tbody>
                 {cat.keys.map((k) => (
                   <tr key={k.system} className={k.state ? "st" : ""}>
-                    <td><b>{t(k.system)}</b></td>
+                    <td><span className="dsysname"><span className={"dicon sm" + (k.state ? " state" : "")}><SystemIcon id={k.system} size={16} /></span><b>{t(k.system)}</b></span></td>
                     <td className="mono">{k.where}</td>
                     <td>{t(k.how)}</td>
                     <td>
@@ -244,15 +268,24 @@ export default function Data() {
             {t("Pick a system, then a table, to see its columns and a few sample rows. Key columns are highlighted.")}{" "}
             {cat.featured?.name ? t("A bar on the left of a row marks one of {who}'s rows.", { who: cat.featured.name }) : t("A bar on the left of a row marks one of the featured customer's rows.")}
           </p>
-          <div className="dtabs" role="tablist">
-            {tabs.map((x) => (
-              <button key={x.id} type="button" role="tab" className={"dtab" + (x.state ? " state" : "")} aria-selected={x.id === cur}
-                onClick={() => { setTab(x.id); saveTab(x.id); }}>
-                {t(x.label)} {x.engine && <small>{x.engine}</small>}
-              </button>
-            ))}
+          <div className="dbrowse">
+            <div className="dsyslist" role="tablist" aria-orientation="vertical" aria-label={t("Systems")}>
+              {tabs.map((x) => (
+                <button key={x.id} id={"dsys-" + x.id} type="button" role="tab" className={"dsys" + (x.state ? " state" : "")}
+                  aria-selected={x.id === cur} aria-controls="dsyscard" tabIndex={x.id === cur ? 0 : -1}
+                  onClick={() => { setTab(x.id); saveTab(x.id); }} onKeyDown={onListKey}>
+                  <span className={"dicon" + (x.state ? " state" : "")}><SystemIcon id={x.state ? "state" : x.id} size={20} /></span>
+                  <span className="dsystext">
+                    <span className="dsyslabel">{t(x.label)}</span>
+                    {x.engine && <small>{x.engine}</small>}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className={"dsyscard" + (cur === STATE_TAB ? " state" : "")} id="dsyscard" role="tabpanel" aria-labelledby={cur ? "dsys-" + cur : undefined}>
+              {cur === STATE_TAB && cat.state ? <StateView cat={cat} /> : sys ? <SystemView sys={sys} /> : null}
+            </div>
           </div>
-          {cur === STATE_TAB && cat.state ? <StateView cat={cat} /> : sys ? <SystemView sys={sys} /> : null}
         </section>
       )}
 
