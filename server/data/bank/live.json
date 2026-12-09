@@ -42,6 +42,33 @@
     "x": "SELECT coalesce(sum(a.available_balance), 0) FROM cbs.accounts a JOIN crm.crm_customers cr ON cr._id = replace(a.customer_id, '_', '-') WHERE cr.segment = 'HNI' AND a.account_type = 'SAVINGS'"
    }
   },
+  "bank-q8": {
+   "answer": [
+    "all",
+    [
+     [
+      "ids",
+      [
+       "MND29967257",
+       "MND19809350"
+      ]
+     ],
+     [
+      "money",
+      405,
+      0.5
+     ],
+     [
+      "money",
+      "$bal",
+      1.0
+     ]
+    ]
+   ],
+   "sql": {
+    "bal": "SELECT coalesce(sum(a.available_balance), 0) FROM cbs.accounts a JOIN cbs.customers c USING (customer_id) WHERE c.name = 'Wendy Ng'"
+   }
+  },
   "bank-q13": {
    "answer": [
     "count",
