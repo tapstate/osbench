@@ -134,7 +134,7 @@
     "core_banking",
     "payments"
    ],
-   "text": "For customer Wendy Ng (the only customer with that name), report the total available balance across all of the customer's accounts, list the ids of the active mandates that debit one of the customer's savings accounts, and give the total monthly amount of those mandates. Give amounts in Singapore dollars to two decimals.",
+   "text": "For customer Wendy Ng (the only customer with that name), report the total available balance across all of the customer's accounts, give the mandate id (the MND… number) of each active mandate that debits one of the customer's savings accounts, and give the total monthly amount of those mandates. Give amounts in Singapore dollars to two decimals.",
    "title": "What is Wendy Ng's total balance, which automatic payments come out of her savings accounts, and what do they add up to each month?",
    "answer": [
     "all",
