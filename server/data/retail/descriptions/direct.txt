@@ -1,0 +1,53 @@
+You are working with six databases to solve this query. They are the operational systems of Larkmoor, a home and apparel retailer in Singapore with 12 stores, a distribution centre and a web shop. Amounts are in Singapore dollars (SGD). Times are Singapore time, stored as text 'YYYY-MM-DD HH:MM'; dates as 'YYYY-MM-DD'.
+
+Here are the descriptions of these six databases:
+
+1. oms
+   - This database is stored in a PostgreSQL database and is the web shop's order management system.
+   - This database consists of three tables:
+     - customers: Web shop customers
+       - Fields: customer_id, name, email, phone, home_store
+     - orders: Web orders, delivered (fulfilment 'ship') or collected in a store (fulfilment 'pickup')
+       - Fields: order_no, customer_id, placed_at, fulfilment, pickup_store
+     - order_lines: Order lines and where each one stands (line_status: picking, in_transit, delivered, awaiting_stock, ready_for_pickup, cancelled)
+       - Fields: order_no, line_no, sku, qty, unit_price, line_status, status_since, fulfil_from, awaiting_transfer, carrier, tracking_no
+
+2. pos
+   - This database is stored in a PostgreSQL database and is the stores' point of sale system.
+   - This database consists of two tables:
+     - receipts: Till receipts; loyalty_card is the loyalty card scanned at the till, if any
+       - Fields: receipt_id, store_no, sold_at, loyalty_card, total
+     - receipt_lines: Items on each receipt
+       - Fields: receipt_id, line_no, ean, qty, unit_price
+
+3. inventory
+   - This database is stored in a PostgreSQL database and is the inventory and warehouse system.
+   - This database consists of four tables:
+     - locations: Stores and the distribution centre
+       - Fields: location, name, kind
+     - items: The item master, one row per item (style, colour and size)
+       - Fields: ean, style_no, description, colour, size, list_price
+     - stock: Units on hand per location and item
+       - Fields: location, ean, on_hand
+     - transfers: Stock transfers between locations (status: scheduled, in_transit, delayed, received)
+       - Fields: transfer_ref, from_location, to_location, ean, qty, status, shipped_at, eta, received_at
+
+4. loyalty
+   - This database is stored in a PostgreSQL database and is the loyalty programme.
+   - This database consists of two tables:
+     - members: Loyalty members, their card and tier (Member, Silver, Gold)
+       - Fields: member_no, card_number, ecom_ref, tier, joined
+     - points_ledger: Every points movement (kind: opening, earn, redeem, bonus); a member's balance is the sum of their entries
+       - Fields: entry_id, member_no, posted_at, kind, points, source_ref, expires_on
+
+5. returns
+   - This database is stored in a PostgreSQL database and is the returns system, for web orders (origin 'web') and store purchases (origin 'store').
+   - This database consists of one table:
+     - returns: Returns and their refunds (status: label_issued, in_transit, received, refund_pending, refunded, rejected)
+       - Fields: rma_id, origin, origin_ref, ean, qty, opened_at, received_at, status, refund_amount, refunded_at
+
+6. service
+   - This database is stored in a PostgreSQL database and is the customer service desk.
+   - This database consists of one table:
+     - cases: Customer service cases (status: open, pending_customer, closed)
+       - Fields: case_no, customer, subject_ref, category, status, priority, opened_at, closed_at

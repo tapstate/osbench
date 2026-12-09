@@ -1,0 +1,233 @@
+version: tapstate/v1
+kind: pipeline
+id: retail_customer_state
+# One document per retail customer (views.retail_customer), consolidated from the six systems of
+# retailsrc (docs/retail/DESIGN.md). Written after bank_customer_state in agent-state-bench and NOT YET
+# APPLIED to a Tapstate instance: apply it on the demo host, then check the view field for field with
+#   python scripts/check_view.py --domain retail
+# which compares it with osbench.domains.retail.reference_view (the documents it must hold).
+#
+# Every key is mapped to its canonical form here: customers CUS-…, SKUs from the item master, stores
+# S014 / DC1, transfers TR-…. Rows that carry no customer key are first joined (join steps read source
+# tables only) to a table that has one: ledger entries and till receipts through the loyalty member,
+# web returns through the order, store returns through the receipt and the member. Every embed under
+# the customer then joins on customer_id; lines join their order on order_no. The final `shape` step
+# sums the ledger into a balance and drops it (the ledger is its own collection, retail_points_ledger).
+source: [ src_retail_oms, src_retail_pos, src_retail_inventory, src_retail_loyalty, src_retail_returns, src_retail_service ]
+settings: { read_mode: snapshot_and_cdc }
+transforms:
+  # --- web orders: canonical keys already ------------------------------------------------------
+  - id: t_cust
+    from: [ customers ]
+    type: js
+    script: |
+      function process(record, ctx) { return record; }
+  - id: t_orders
+    from: [ orders ]
+    type: js
+    script: |
+      function process(record, ctx) { return record; }
+  # A line, the item it names and the transfer it waits on (the OMS writes the transfer as a bare number).
+  - id: j_lines
+    type: join
+    from: { l: order_lines, i: items, t: transfers }
+    engine: builtin
+    sql: |
+      SELECT l.order_no AS order_no, l.line_no AS line_no, l.sku AS sku, i.ean AS ean, i.description AS description,
+             l.qty AS qty, l.unit_price AS unit_price, l.line_status AS status, l.status_since AS status_since,
+             l.fulfil_from AS fulfil_from, l.carrier AS carrier, l.tracking_no AS tracking_no,
+             t.transfer_ref AS transfer_id, t.status AS transfer_status, t.eta AS transfer_eta
+      FROM l
+      LEFT JOIN i ON l.sku = CONCAT('LM-', CAST(i.style_no AS VARCHAR), '-', i.colour, '-', i."size")
+      LEFT JOIN t ON t.transfer_ref = CONCAT('TR-', LPAD(CAST(l.awaiting_transfer AS VARCHAR), 6, '0'))
+  - id: t_lines
+    from: [ j_lines ]
+    type: js
+    script: |
+      function num(v) { return v == null ? null : Number(v); }
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r == null) return;
+        r.qty = num(r.qty); r.unit_price = num(r.unit_price); r.line_no = num(r.line_no);
+        r.awaiting_transfer = r.transfer_id == null ? null
+          : { transfer_id: r.transfer_id, status: r.transfer_status, eta: r.transfer_eta };
+        delete r.transfer_id; delete r.transfer_status; delete r.transfer_eta;
+      }
+  # --- loyalty: ecom_ref is the customer's hex suffix in lower case -------------------------------
+  - id: t_member
+    from: [ members ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) { if (r != null) { r.customer_id = 'CUS-' + String(r.ecom_ref).toUpperCase(); r.card_number = Number(r.card_number); } }
+  - id: j_ledger
+    type: join
+    from: { p: points_ledger, m: members }
+    engine: builtin
+    sql: |
+      SELECT p.entry_id AS entry_id, m.ecom_ref AS ecom_ref, p.kind AS kind, p.points AS points, p.expires_on AS expires_on
+      FROM p JOIN m ON p.member_no = m.member_no
+  - id: t_ledger
+    from: [ j_ledger ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) { if (r != null) { r.customer_id = 'CUS-' + String(r.ecom_ref).toUpperCase(); r.points = Number(r.points); r.entry_id = Number(r.entry_id); } }
+  # --- tills: a receipt reaches a customer only through the loyalty card scanned ------------------
+  - id: j_receipts
+    type: join
+    from: { r: receipts, m: members }
+    engine: builtin
+    sql: |
+      SELECT r.receipt_id AS receipt_id, m.ecom_ref AS ecom_ref FROM r JOIN m ON r.loyalty_card = m.card_number
+  - id: t_receipts
+    from: [ j_receipts ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) { if (r != null) r.customer_id = 'CUS-' + String(r.ecom_ref).toUpperCase(); }
+  # --- returns: no customer key, only the web order or the till receipt --------------------------
+  - id: j_ret_web
+    type: join
+    from: { x: returns, o: orders, i: items }
+    engine: builtin
+    sql: |
+      SELECT x.rma_id AS rma_id, o.customer_id AS customer_id, x.origin AS origin, x.origin_ref AS order_no,
+             CONCAT('LM-', CAST(i.style_no AS VARCHAR), '-', i.colour, '-', i."size") AS sku, x.ean AS ean, x.qty AS qty,
+             x.opened_at AS opened_at, x.received_at AS received_at, x.status AS status,
+             x.refund_amount AS refund_amount, x.refunded_at AS refunded_at
+      FROM x JOIN o ON x.origin = 'web' AND x.origin_ref = o.order_no LEFT JOIN i ON x.ean = i.ean
+  - id: j_ret_store
+    type: join
+    from: { x: returns, r: receipts, m: members, i: items }
+    engine: builtin
+    sql: |
+      SELECT x.rma_id AS rma_id, m.ecom_ref AS ecom_ref, x.origin AS origin, x.origin_ref AS receipt_id,
+             CONCAT('LM-', CAST(i.style_no AS VARCHAR), '-', i.colour, '-', i."size") AS sku, x.ean AS ean, x.qty AS qty,
+             x.opened_at AS opened_at, x.received_at AS received_at, x.status AS status,
+             x.refund_amount AS refund_amount, x.refunded_at AS refunded_at
+      FROM x JOIN r ON x.origin = 'store' AND x.origin_ref = r.receipt_id JOIN m ON r.loyalty_card = m.card_number
+      LEFT JOIN i ON x.ean = i.ean
+  - id: t_ret_web
+    from: [ j_ret_web ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) { if (r != null) { r.qty = Number(r.qty); r.refund_amount = Number(r.refund_amount); r.receipt_id = null; } }
+  - id: t_ret_store
+    from: [ j_ret_store ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r != null) {
+          r.customer_id = 'CUS-' + String(r.ecom_ref).toUpperCase(); delete r.ecom_ref;
+          r.qty = Number(r.qty); r.refund_amount = Number(r.refund_amount); r.order_no = null;
+        }
+      }
+  # --- service: cus_7f3a21c9, subject '#W1004821' or an RMA id -----------------------------------
+  - id: t_cases
+    from: [ cases ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r == null) return;
+        r.customer_id = 'CUS-' + String(r.customer).substr(4).toUpperCase();
+        var s = String(r.subject_ref);
+        r.order_no = s.charAt(0) === '#' ? s.substr(1) : null;
+        r.rma_id = s.indexOf('RMA-') === 0 ? s : null;
+        r.case_no = Number(r.case_no);
+      }
+  # --- one document per customer -----------------------------------------------------------------
+  - id: assemble
+    type: nest
+    from: { cu: t_cust, lm: t_member, lg: t_ledger, od: t_orders, ln: t_lines, rc: t_receipts, rw: t_ret_web,
+            rs: t_ret_store, cs: t_cases }
+    root:
+      from: cu
+      key: [ customer_id ]
+      embed:
+        - { from: lm, on: { customer_id: customer_id }, as: object, path: loyalty, key: [ customer_id ] }
+        - { from: lg, on: { customer_id: customer_id }, as: array, path: ledger, arrayKey: [ entry_id ] }
+        - from: od
+          on: { customer_id: customer_id }
+          as: array
+          path: orders
+          arrayKey: [ order_no ]
+          embed:
+            - { from: ln, on: { order_no: order_no }, as: array, path: lines, arrayKey: [ line_no ] }
+        - { from: rc, on: { customer_id: customer_id }, as: array, path: receipts, arrayKey: [ receipt_id ] }
+        - { from: rw, on: { customer_id: customer_id }, as: array, path: returns_web, arrayKey: [ rma_id ] }
+        - { from: rs, on: { customer_id: customer_id }, as: array, path: returns_store, arrayKey: [ rma_id ] }
+        - { from: cs, on: { customer_id: customer_id }, as: array, path: cases, arrayKey: [ case_no ] }
+  - id: shape
+    from: [ assemble ]
+    type: js
+    script: |
+      function only(r, keys) { var o = {}; keys.forEach(function (k) { o[k] = r[k] === undefined ? null : r[k]; }); return o; }
+      function byKey(k) { return function (a, b) { return a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0; }; }
+      function process(record, ctx) {
+        var r = record.after;
+        if (r == null) return record;
+        var loyalty = null;
+        if (r.loyalty != null) {
+          var bal = 0, exp = {};
+          (r.ledger || []).forEach(function (e) {
+            bal += e.points;
+            if (e.expires_on != null) { var k = e.expires_on + '|' + e.kind; exp[k] = (exp[k] || 0) + e.points; }
+          });
+          var expiring = Object.keys(exp).sort().map(function (k) {
+            var p = k.split('|'); return { kind: p[1], expires_on: p[0], points: exp[k] }; });
+          loyalty = { member_no: r.loyalty.member_no, card_number: r.loyalty.card_number, tier: r.loyalty.tier,
+                      joined: r.loyalty.joined, points_balance: bal, points_expiring: expiring };
+        }
+        var returnKeys = ['rma_id', 'origin', 'order_no', 'receipt_id', 'sku', 'ean', 'qty', 'opened_at', 'received_at',
+                          'status', 'refund_amount', 'refunded_at'];
+        var lineKeys = ['line_no', 'sku', 'ean', 'description', 'qty', 'unit_price', 'status', 'status_since', 'fulfil_from',
+                        'carrier', 'tracking_no', 'awaiting_transfer'];
+        record.after = {
+          customer_id: r.customer_id,
+          profile: { name: r.name, email: r.email, phone: r.phone, home_store: r.home_store },
+          loyalty: loyalty,
+          orders: (r.orders || []).slice().sort(byKey('order_no')).map(function (o) {
+            var x = only(o, ['order_no', 'placed_at', 'fulfilment', 'pickup_store']);
+            x.lines = (o.lines || []).slice().sort(byKey('line_no')).map(function (l) { return only(l, lineKeys); });
+            return x; }),
+          returns: (r.returns_web || []).concat(r.returns_store || []).sort(byKey('rma_id'))
+            .map(function (x) { return only(x, returnKeys); }),
+          cases: (r.cases || []).slice().sort(byKey('case_no')).map(function (c) {
+            return only(c, ['case_no', 'category', 'status', 'priority', 'opened_at', 'closed_at', 'order_no', 'rma_id']); }),
+          receipts: (r.receipts || []).map(function (x) { return x.receipt_id; }).sort()
+        };
+        return record;
+      }
+view: { id: retail_customer, from: shape, primary_key: customer_id }

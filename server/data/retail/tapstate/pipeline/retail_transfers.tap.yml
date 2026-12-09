@@ -1,0 +1,78 @@
+version: tapstate/v1
+kind: pipeline
+id: retail_transfers
+# Stock transfers (views.retail_transfers), locations as S014 / DC1, the EAN as its SKU, and the web
+# order lines waiting on each one with their customer. Draft, not yet applied.
+source: [ src_retail_inventory, src_retail_oms ]
+settings: { read_mode: snapshot_and_cdc }
+transforms:
+  - id: j_transfers
+    type: join
+    from: { t: transfers, i: items }
+    engine: builtin
+    sql: |
+      SELECT t.transfer_ref AS transfer_id, t.from_location AS from_code, t.to_location AS to_code,
+             CONCAT('LM-', CAST(i.style_no AS VARCHAR), '-', i.colour, '-', i."size") AS sku, t.ean AS ean,
+             i.description AS description, t.qty AS qty, t.status AS status, t.shipped_at AS shipped_at, t.eta AS eta,
+             t.received_at AS received_at
+      FROM t JOIN i ON t.ean = i.ean
+  - id: t_transfers
+    from: [ j_transfers ]
+    type: js
+    script: |
+      function loc(code) { var n = parseInt(code, 10); return n === 9001 ? 'DC1' : 'S' + (n < 10 ? '00' : n < 100 ? '0' : '') + n; }
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) {
+        if (r == null) return;
+        r.from_location = loc(r.from_code); r.to_location = loc(r.to_code); delete r.from_code; delete r.to_code;
+        r.qty = Number(r.qty); r.transfer_no = String(parseInt(r.transfer_id.substr(3), 10));
+      }
+  - id: j_waiting
+    type: join
+    from: { l: order_lines, o: orders }
+    engine: builtin
+    sql: |
+      SELECT l.order_no AS order_no, l.line_no AS line_no, o.customer_id AS customer_id,
+             CAST(l.awaiting_transfer AS VARCHAR) AS transfer_no
+      FROM l JOIN o ON l.order_no = o.order_no
+      WHERE l.line_status = 'awaiting_stock' AND l.awaiting_transfer IS NOT NULL
+  - id: t_waiting
+    from: [ j_waiting ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        if (record.before != null) fix(record.before);
+        fix(record.after);
+        return record;
+      }
+      function fix(r) { if (r != null) { r.line_no = Number(r.line_no); r.wait_key = r.order_no + '/' + r.line_no; } }
+  - id: assemble
+    type: nest
+    from: { tr: t_transfers, wt: t_waiting }
+    root:
+      from: tr
+      key: [ transfer_id ]
+      embed:
+        - { from: wt, on: { transfer_no: transfer_no }, as: array, path: waiting, arrayKey: [ wait_key ] }
+  - id: shape
+    from: [ assemble ]
+    type: js
+    script: |
+      function process(record, ctx) {
+        var r = record.after;
+        if (r == null) return record;
+        record.after = {
+          transfer_id: r.transfer_id, from_location: r.from_location, to_location: r.to_location, sku: r.sku, ean: r.ean,
+          description: r.description, qty: r.qty, status: r.status, shipped_at: r.shipped_at, eta: r.eta,
+          received_at: r.received_at,
+          waiting: (r.waiting || []).slice().sort(function (a, b) {
+            return a.order_no < b.order_no ? -1 : a.order_no > b.order_no ? 1 : a.line_no - b.line_no; })
+            .map(function (w) { return { customer_id: w.customer_id, order_no: w.order_no, line_no: w.line_no }; })
+        };
+        return record;
+      }
+view: { id: retail_transfers, from: shape, primary_key: transfer_id }

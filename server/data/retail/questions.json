@@ -1,0 +1,419 @@
+{
+ "domain": "retail",
+ "source": "osbench.domains.retail model, seed 20261127, baseline 2026-12-01 00:00 SGT",
+ "questions": [
+  {
+   "id": "retail-q1",
+   "group": "one_system",
+   "systems": [
+    "oms"
+   ],
+   "text": "How many web orders have at least one line that is awaiting stock right now?",
+   "title": "How many web orders are waiting for stock right now?",
+   "answer": [
+    "count",
+    455
+   ],
+   "why": "Everything is in one system, so neither agent has keys to match. Expect a tie."
+  },
+  {
+   "id": "retail-q2",
+   "group": "one_system",
+   "systems": [
+    "inventory"
+   ],
+   "text": "How many stock transfers are delayed right now, and how many units do they carry in total? Reply in the form 'transfers: N; units: N'.",
+   "title": "How many stock transfers are delayed, and how many units do they carry?",
+   "answer": [
+    "all",
+    [
+     [
+      "labeled",
+      [
+       [
+        "transfers",
+        [
+         "count",
+         27
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "units",
+        [
+         "count",
+         527
+        ]
+       ]
+      ]
+     ]
+    ]
+   ],
+   "why": "Everything is in one system, so neither agent has keys to match. Expect a tie."
+  },
+  {
+   "id": "retail-q3",
+   "group": "one_customer",
+   "systems": [
+    "oms",
+    "inventory"
+   ],
+   "text": "Customer CUS-F38F13E7 is asking where their things are. List their web orders that are not yet complete, and for every line that is waiting for stock give the SKU and the date the stock is expected (YYYY-MM-DD).",
+   "title": "Where are this customer's orders, and when is the missing stock due?",
+   "answer": [
+    "all",
+    [
+     [
+      "ids",
+      [
+       "W1004168",
+       "W1004173"
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "LM-103216-RST-M",
+        [
+         "text",
+         "2026-12-02"
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "LM-103080-BLK-S",
+        [
+         "text",
+         "2026-12-02"
+        ]
+       ]
+      ]
+     ]
+    ]
+   ],
+   "why": "The systems write the customer, product and location keys differently, so the direct agent must map them, but only for one customer."
+  },
+  {
+   "id": "retail-q4",
+   "group": "one_customer",
+   "systems": [
+    "returns",
+    "oms",
+    "pos",
+    "loyalty"
+   ],
+   "text": "Customer CUS-8434C000 wants to know about their refunds. List the ids of their returns that have not been refunded or rejected yet, from web orders and store purchases, and the total amount still to be refunded in SGD.",
+   "title": "Which of this customer's returns are still open, and how much are they owed?",
+   "answer": [
+    "all",
+    [
+     [
+      "ids",
+      [
+       "RMA-77243",
+       "RMA-78567"
+      ]
+     ],
+     [
+      "money",
+      141.97,
+      0.5
+     ]
+    ]
+   ],
+   "why": "The systems write the customer, product and location keys differently, so the direct agent must map them, but only for one customer."
+  },
+  {
+   "id": "retail-q5",
+   "group": "one_customer",
+   "systems": [
+    "oms",
+    "returns",
+    "pos",
+    "loyalty"
+   ],
+   "text": "Give the service desk a snapshot of customer CUS-0069F15C: how many web orders are still open, how many returns are in progress, their loyalty tier and their current points balance. Reply in the form 'open orders: N; returns in progress: N; tier: T; points: N'.",
+   "title": "A service-desk snapshot of one customer: open orders, returns, tier and points",
+   "answer": [
+    "all",
+    [
+     [
+      "labeled",
+      [
+       [
+        "open orders",
+        [
+         "count",
+         1
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "returns in progress",
+        [
+         "count",
+         2
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "tier",
+        [
+         "text",
+         "Silver"
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "points",
+        [
+         "count",
+         1536
+        ]
+       ]
+      ]
+     ]
+    ]
+   ],
+   "why": "The systems write the customer, product and location keys differently, so the direct agent must map them, but only for one customer."
+  },
+  {
+   "id": "retail-q6",
+   "group": "one_customer",
+   "systems": [
+    "service",
+    "oms",
+    "inventory"
+   ],
+   "text": "Customer CUS-9B5F3F40 has an open where-is-my-order case. For the order the case is about, give the order number, the tracking numbers of the parts already shipped, and the expected date (YYYY-MM-DD) of any part still waiting for stock.",
+   "title": "This customer's where-is-my-order case: what has shipped, and when is the rest due?",
+   "answer": [
+    "all",
+    [
+     [
+      "text",
+      "W1004194"
+     ],
+     [
+      "ids",
+      [
+       "SG76CDEFE4F4"
+      ]
+     ],
+     [
+      "text",
+      "2026-12-07"
+     ]
+    ]
+   ],
+   "why": "The systems write the customer, product and location keys differently, so the direct agent must map them, but only for one customer."
+  },
+  {
+   "id": "retail-q7",
+   "group": "many_customers",
+   "systems": [
+    "loyalty",
+    "oms"
+   ],
+   "text": "How many Gold-tier loyalty members have a web order line waiting for stock right now?",
+   "title": "How many Gold members are waiting for stock on a web order?",
+   "answer": [
+    "count",
+    112
+   ],
+   "why": "The direct agent must pull rows for many customers from several systems and join them itself."
+  },
+  {
+   "id": "retail-q8",
+   "group": "many_customers",
+   "systems": [
+    "inventory",
+    "oms",
+    "loyalty"
+   ],
+   "text": "Transfer TR-055026 is delayed. Which customers have an order line waiting on it, and how many of them are Gold-tier members? List the customer ids, then 'gold: N'.",
+   "title": "Which customers wait on a delayed transfer, and how many are Gold?",
+   "answer": [
+    "all",
+    [
+     [
+      "ids",
+      [
+       "CUS-30204C61",
+       "CUS-3C3A6C08",
+       "CUS-46AAA902",
+       "CUS-637C2884",
+       "CUS-72D6CF3E",
+       "CUS-D7CB3863",
+       "CUS-EE386FC5",
+       "CUS-F18BCADF",
+       "CUS-FB2B4335"
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "gold",
+        [
+         "count",
+         3
+        ]
+       ]
+      ]
+     ]
+    ]
+   ],
+   "why": "The direct agent must pull rows for many customers from several systems and join them itself."
+  },
+  {
+   "id": "retail-q9",
+   "group": "many_customers",
+   "systems": [
+    "oms",
+    "service"
+   ],
+   "text": "Current time: {now}. Store S004 (Woodlands) wants to call customers whose pickup orders have been ready for collection for more than 3 days and who also have an open service case. List those order numbers.",
+   "title": "Which pickup orders at Woodlands have waited over 3 days, for customers with an open case?",
+   "answer": [
+    "ids",
+    [
+     "W1007159",
+     "W1007822",
+     "W1009022",
+     "W1009315"
+    ]
+   ],
+   "why": "The direct agent must pull rows for many customers from several systems and join them itself."
+  },
+  {
+   "id": "retail-q10",
+   "group": "many_customers",
+   "systems": [
+    "returns",
+    "oms",
+    "pos",
+    "loyalty"
+   ],
+   "text": "Current time: {now}. Refunds still pending more than 5 days after we received the return: how many customers are affected, how many of them are Gold-tier, and what is the total amount owed in SGD? Reply in the form 'customers: N; gold: N; owed: S$X'.",
+   "title": "Refunds overdue by more than 5 days: how many customers, how many Gold, and how much?",
+   "answer": [
+    "all",
+    [
+     [
+      "labeled",
+      [
+       [
+        "customers",
+        [
+         "count",
+         64
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "gold",
+        [
+         "count",
+         24
+        ]
+       ]
+      ]
+     ],
+     [
+      "money",
+      6395.19,
+      0.5
+     ]
+    ]
+   ],
+   "why": "The direct agent must pull rows for many customers from several systems and join them itself."
+  },
+  {
+   "id": "retail-q11",
+   "group": "many_customers",
+   "systems": [
+    "loyalty",
+    "oms"
+   ],
+   "text": "Current time: {now}. Customer care wants to extend bonus points that expire within the next 3 days (today included) for members who still have a web order on its way or waiting for stock. How many members is that, and how many bonus points in total? Reply in the form 'members: N; points: N'.",
+   "title": "Members whose bonus points expire this week while an order is still on its way",
+   "answer": [
+    "all",
+    [
+     [
+      "labeled",
+      [
+       [
+        "members",
+        [
+         "count",
+         24
+        ]
+       ]
+      ]
+     ],
+     [
+      "labeled",
+      [
+       [
+        "points",
+        [
+         "count",
+         4200
+        ]
+       ]
+      ]
+     ]
+    ]
+   ],
+   "why": "The direct agent must pull rows for many customers from several systems and join them itself."
+  },
+  {
+   "id": "retail-q12",
+   "group": "many_customers",
+   "systems": [
+    "oms",
+    "inventory"
+   ],
+   "text": "Which web orders have a line being picked at store S010 (Toa Payoh) when the store has none of that item on hand right now? List the order numbers so they can be reallocated.",
+   "title": "Which orders being picked at Toa Payoh can't be filled from the shelf?",
+   "answer": [
+    "ids",
+    [
+     "W1004313",
+     "W1007209",
+     "W1007926",
+     "W1011021",
+     "W1012022"
+    ]
+   ],
+   "why": "The direct agent must pull rows for many customers from several systems and join them itself."
+  }
+ ]
+}

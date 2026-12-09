@@ -1,0 +1,74 @@
+# The "The data" page (/data) for retail: which systems to show, how each writes its keys, and which
+# customer's rows to pick first. Read by server/osbench/catalog.py; rows are read live from the direct
+# agent's databases with the same read-only roles. The featured customer is the subject of question 4
+# (protected from the change generator), and every condition uses keys that are the same on every
+# business date (receipt ids carry the date, so receipts are found by the loyalty card).
+source_arm: direct
+hide_fields: [email, phone]
+featured:
+  name: Rajesh Lee
+  customer_id: CUS-8434C000
+
+systems:
+  oms:
+    label: Web orders
+    about: The web shop's customers, orders and order lines, with where each line stands.
+    first: orders
+    keys: [customer_id, order_no, sku, fulfil_from, awaiting_transfer]
+    featured:
+      customers: "customer_id = 'CUS-8434C000'"
+      orders: "customer_id = 'CUS-8434C000'"
+      order_lines: "order_no IN ('W1005501', 'W1005504')"
+  pos:
+    label: Store tills
+    about: Till receipts from the 12 stores. A customer is known only by the loyalty card scanned.
+    first: receipts
+    keys: [loyalty_card, receipt_id, ean]
+    featured:
+      receipts: "loyalty_card = 620000048872"
+      receipt_lines: "receipt_id IN (SELECT receipt_id FROM receipts WHERE loyalty_card = 620000048872)"
+  inventory:
+    label: Inventory
+    about: The item master, stock per store and at the distribution centre, and transfers between them.
+    first: transfers
+    keys: [ean, location, transfer_ref]
+  loyalty:
+    label: Loyalty
+    about: Members, their tier and card, and the points ledger.
+    first: members
+    keys: [ecom_ref, card_number, member_no]
+    featured:
+      members: "ecom_ref = '8434c000'"
+      points_ledger: "member_no = 'LM00048872'"
+  returns:
+    label: Returns
+    about: Returns of web orders and store purchases, and their refunds. No customer key at all.
+    first: returns
+    keys: [origin_ref, ean]
+    featured:
+      returns: "rma_id IN ('RMA-77243', 'RMA-78567')"
+  service:
+    label: Customer service
+    about: Service desk cases about an order or a return.
+    first: cases
+    keys: [customer, subject_ref]
+
+# "One customer, six spellings": how each system reaches the customer.
+key_formats:
+  - {system: Web orders, where: customers.customer_id, how: "Upper case, hyphen", example: CUS-8434C000}
+  - {system: Loyalty, where: members.ecom_ref, how: "Lower-case suffix only", example: 8434c000}
+  - {system: Store tills, where: "receipts.loyalty_card (no customer column)", how: "The loyalty card number, an integer", example: "620000048872"}
+  - {system: Returns, where: "returns.origin_ref (no customer column)", how: "The web order or the till receipt it came from", example: W1005501}
+  - {system: Customer service, where: cases.customer, how: "Lower case, prefix cus_", example: cus_8434c000}
+  - {system: Inventory, where: "stock, transfers (no customer column)", how: "Items by EAN, stores as 0014, while web orders use SKU and S014", example: "0103080002565"}
+  - {system: Tapstate, where: "customer document, customer_id", how: "One key for everything", example: CUS-8434C000, state: true}
+
+state:
+  arm: tapstate
+  label: Tapstate view
+  collection: customer
+  filter: {customer_id: CUS-8434C000}
+  about: >-
+    Everything the six systems hold about one customer, in one document with one key: orders with the
+    transfers their lines wait on, returns traced back to the order or receipt, service cases and the
+    loyalty balance. Tapstate keeps it current from the sources by change capture.
